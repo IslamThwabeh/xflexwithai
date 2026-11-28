@@ -1,6 +1,6 @@
-# Support AI controls — local implementation
+# Support AI controls
 
-Status: implemented and verified locally. No production migration, deployment or customer message is authorized by this task.
+Status: deployed to the current production environment on 28 November 2026 after the owner authorized the careful release. No customer message or artificial production conversation was sent for verification.
 
 ## Agreed behaviour
 
@@ -19,7 +19,7 @@ Status: implemented and verified locally. No production migration, deployment or
 2. [x] Add bounded atomic control operations and support/admin-only API, preserve the student resume action, cancel deadlines on takeovers and apply due returns at the student send boundary.
 3. [x] Add bilingual controls/status/countdown to support and student screens, update chat settings guidance and preserve mobile layout.
 4. [x] Verify permission isolation, stale changes, concurrent takeover/expiry, sensitive routing, closure/reopen, countdown semantics, audit privacy and email-session compatibility. Run TypeScript, focused tests, builds and synthetic bilingual browser checks.
-5. [x] Record local results, CPU/D1 impact and remaining release requirements. Do not push, deploy or migrate production.
+5. [x] Record local results, CPU/D1 impact and remaining release requirements. The original local phase ended without a deployment; the separately authorized release is recorded below.
 
 ## Resource and release constraints
 
@@ -34,11 +34,22 @@ Existing migration-144 email triggers remain intact. Genuine human requests cont
 - Full suite: 263 files / 1,913 tests passed. Final affected suite after the last backend safeguards: five files / 74 tests passed, including one subsequently added old-page/version regression. No test timeout was increased.
 - Final student UI/knowledge/welcome checks: four files / 28 tests passed after compacting the student status notice.
 - TypeScript, frontend/server build, Worker build and SEO/private-route checks passed. No dependency, model, secret, schedule or provider setting changed.
-- Migration 145 was applied only to disposable local SQLite/D1 fixtures, including coexistence with migration 144. Six additive columns, one metadata-only audit table/unique index, four triggers and ledger bookkeeping; no historical hold receives a deadline. The existing development and production databases were not migrated.
+- During the local phase, migration 145 was applied only to disposable SQLite/D1 fixtures, including coexistence with migration 144. Six additive columns, one metadata-only audit table/unique index, four triggers and ledger bookkeeping; no historical hold receives a deadline. The existing development database was not migrated. The subsequent authorized production application is recorded below.
 - Tests cover exact deadline boundaries, invalid/unreviewed schedules, stale/concurrent actions, repeated human requests, atomic human-message takeover, ordinary closure/reopen, resolve-and-enable, student ownership, support/admin authority, audit privacy, email-session dedupe and suppression of AI generation from an older control version.
 - Final browser pass: 24 synthetic cases across Arabic/English, 320×600/390×900/1440×900 and admin/support/analyst/student accounts. Enable, reviewed scheduling, cancellation, resolve-and-enable, both countdowns, student resume and denial of analyst controls passed. Existing analyst navigation still redirects away from support. Small staff-screen checks require a visible composer and usable message scroller; the new panel's details collapse and scroll independently, with narrower assignment controls on mobile. Student state/countdown reuses its existing notice instead of adding a new row above messages.
 - The final browser pass recorded zero page errors, zero unknown fixtures, 54 intercepted control mutations, zero real application writes and zero provider calls. Staff countdown ticking added no per-second chat requests. All application traffic was intercepted and external hosts blocked. Results/screenshots and build/test logs are ignored under `output/playwright/support-ai-controls/`. Physical devices and actual signed-in production sessions remain unverified.
 
-## Future release requirements
+## Production release — 28 November 2026
 
-The current scope ends locally. Before a separately authorized release, refresh the production baseline, rehearse and apply only migration 145 once, then deploy the matching Worker and Pages. Old open browser tabs must refresh: student resume now carries the displayed control version; old unversioned Clear Escalation calls safely return a refresh conflict. Keep migration 144, cohort/session history, accepted email records and all business data intact during rollback. Never deploy a pre-email-ledger Worker as a shortcut.
+- The owner authorized deployment to the current environment. The exact 18 reviewed source/test/document files were sealed, committed and pushed on the existing branch. Private project memory, recovery details and release artifacts remained excluded. Source and all 798 build-artifact hashes were verified before deployment.
+- Fresh release validation passed 263 files / 1,914 tests, TypeScript, frontend/server and Worker builds, SEO/privacy checks, a Worker dry run and 24 intercepted bilingual browser cases. A rehearsal against the actual production table definitions passed eight checks, including migration-144 coexistence, atomic takeover/rollback and two primary-key plans, with synthetic data only.
+- Fresh private Time Travel bookmarks and production baselines were captured. Only migration 145 was applied, once; the schema ledger advanced from 88 to 89. All six new columns and four triggers were verified, existing email trigger definitions retained, and no old conversation received an automatic return deadline. The native migration reported 3,854 rows read and 17 rows written for schema/ledger work; this is not a customer-data rewrite or ongoing feature-cost measurement.
+- The Worker was deployed first. Its 23 health/authentication checks passed before Pages deployment. The final 69 checks passed on the current domain, including private-route headers, anonymous denial of the three AI-control mutation endpoints, and exact tested frontend asset hashes. The active Worker and clean Pages source matched the release target; 31 bindings, inspected runtime configuration and four schedules were preserved.
+- The existing five-conversation email pilot retained its mode, cohort and disabled provider-assisted retry capability. No expansion, forced queue drain, test email, synthetic customer conversation, AI-provider test request, financial/order/key/account operation or historical message rewrite was performed. The post-release audit initially had no natural control events; real staff adoption and production timer outcomes are not yet measured. Signed-in staff interaction and physical-device review remain unverified.
+- Private recovery/deployment metadata, sealed source, build hashes and release evidence are under ignored `output/support-ai-release-2026-11-28/`. Deployment identifiers are deliberately excluded from student-facing and support-AI copy.
+
+## Staff handover and recovery
+
+Refresh existing browser tabs before using the new controls. Student resume now carries the displayed control version; old unversioned Clear Escalation calls safely return a refresh conflict. Human handoffs stay indefinite until deliberately enabled or scheduled after staff review. The deadline enables the next student message and never answers an old message on its own.
+
+If a code rollback is needed, restore the recorded compatible post-email-ledger Worker and its matching prior Pages version while retaining migration 145, migration 144, cohort/session history, accepted email records and all customer/business data. The old application treats paused conversations as indefinite; do not delete audit/history, automatically clear live holds, remove additive columns or restore the whole database. Never deploy a pre-email-ledger Worker as a shortcut. Any operational change to the independent email pilot must use its compatible controls and preserve its durable history.
