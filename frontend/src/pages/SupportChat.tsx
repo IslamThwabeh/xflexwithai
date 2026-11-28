@@ -3,6 +3,8 @@ import SupportBugReportsPanel from "@/components/SupportBugReportsPanel";
 import SupportMessageContent from '@/components/SupportMessageContent';
 import { Link } from 'wouter';
 import { HOME_SCREEN_GUIDE_PATH } from '@shared/studentWelcome';
+import { useSupportAiStatus } from '@/hooks/useSupportAiStatus';
+import { supportAiCountdown } from '@shared/supportAiControl';
 import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
@@ -99,7 +101,12 @@ export default function SupportChat() {
       toast.success(isRTL ? 'تم تفعيل ردود الذكاء الاصطناعي' : 'AI responses re-enabled');
       refetch();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => {
+      toast.error(err.data?.code === 'CONFLICT'
+        ? isRTL ? 'تغيّرت المحادثة. راجع حالتها ثم حاول مجدداً.' : 'The conversation changed. Review its status and try again.'
+        : err.message);
+      void refetch();
+    },
   });
 
   const historyMessages = useMemo(
@@ -122,8 +129,13 @@ export default function SupportChat() {
       refetchOnWindowFocus: true,
     },
   );
-  const currentConversation = changesQuery.data?.conversation ?? data?.conversation;
-  const hasRequestedHuman = currentConversation?.needsHuman === true;
+  const initialConversation = data?.conversation;
+  const changedConversation = changesQuery.data?.conversation;
+  const currentConversation = initialConversation && changedConversation?.id === initialConversation.id
+    && (changedConversation.aiStateVersion ?? 0) >= (initialConversation.aiStateVersion ?? 0)
+    ? changedConversation : initialConversation;
+  const { now: aiClock, mode: aiMode } = useSupportAiStatus(currentConversation);
+  const hasRequestedHuman = aiMode === 'human' || aiMode === 'scheduled';
   const rawMessages = useMemo(() => {
     const merged = new Map<number, SupportMessage>();
     for (const item of historyMessages) merged.set(item.id, item);
@@ -530,10 +542,9 @@ export default function SupportChat() {
         {!hasRequestedHuman && (
           <div className="flex items-center gap-2 px-3 py-2 mb-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
             <Bot className="h-4 w-4 shrink-0" />
-            <span>
-              {isRTL
-                ? 'المساعد الذكي يستطيع حل معظم أسئلة المنصة والاشتراكات مباشرة. يمكنك طلب موظف إذا لم تُحل المشكلة.'
-                : 'Our AI assistant can resolve most platform and subscription questions immediately. You can request a human if the issue remains unresolved.'}
+            <span role="status">
+              {aiMode === 'closed' ? (isRTL ? 'المحادثة مغلقة.' : 'Conversation closed.')
+                : (isRTL ? 'الرد الآلي مفعّل لرسالتك التالية.' : 'AI is enabled for your next message.')}
             </span>
           </div>
         )}
@@ -541,19 +552,21 @@ export default function SupportChat() {
           <div className="flex flex-col gap-2 px-3 py-2 mb-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
             <div className="flex items-center gap-2">
               <UserRound className="h-4 w-4 shrink-0" />
-              <span>
-                {isRTL
+              <span role={aiMode === 'scheduled' ? 'timer' : 'status'}>
+                {aiMode === 'scheduled'
+                  ? <>{isRTL ? 'يعود الرد الآلي للرسائل الجديدة بعد ' : 'AI returns for new messages in '}<bdi className="font-mono tabular-nums">{supportAiCountdown(currentConversation!.aiResumeAt!, aiClock)}</bdi></>
+                  : isRTL
                   ? (isOnline
-                      ? 'فريق الدعم سيتابع معك هنا لتنسيق موعدك والإجابة على أسئلتك.'
+                      ? 'فريق الدعم سيتابع طلبك هنا ويجيب عن أسئلتك.'
                       : 'فريق الدعم سيتابع معك خلال ساعات العمل (الأحد–الخميس ٣–٧ مساءً بتوقيت فلسطين).')
                   : (isOnline
-                      ? 'The support team will follow up here to arrange your call and answer your questions.'
+                      ? 'The support team will follow up on your request and answer your questions here.'
                       : 'The support team will follow up during working hours (Sun–Thu 3–7 PM Palestine time).')}
               </span>
             </div>
             <button
               type="button"
-              onClick={() => resumeAIMutation.mutate()}
+              onClick={() => resumeAIMutation.mutate({ expectedVersion: currentConversation?.aiStateVersion ?? 0 })}
               disabled={resumeAIMutation.isPending}
               className="self-start text-xs underline text-emerald-700 hover:text-emerald-900 disabled:opacity-50"
             >

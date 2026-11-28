@@ -13,7 +13,7 @@ beforeAll(async () => {
   const imported = await import("better-sqlite3");
   const sqlite = new imported.default(join(directory, "fixture.db"));
   sqlite.exec(`
-    CREATE TABLE supportConversations (id INTEGER PRIMARY KEY,userId INTEGER,status TEXT,needsHuman INTEGER,updatedAt TEXT);
+    CREATE TABLE supportConversations (id INTEGER PRIMARY KEY,userId INTEGER,status TEXT,needsHuman INTEGER,updatedAt TEXT,aiStateVersion INTEGER DEFAULT 0);
     CREATE TABLE supportMessages (id INTEGER PRIMARY KEY AUTOINCREMENT,conversationId INTEGER,senderId INTEGER,senderType TEXT,content TEXT,createdAt TEXT,deletedAt TEXT);
   `);
   sqlite.close();
@@ -22,7 +22,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await database.exec(`DELETE FROM supportMessages; DELETE FROM supportConversations;
-    INSERT INTO supportConversations VALUES(10,123,'open',0,NULL);
+    INSERT INTO supportConversations VALUES(10,123,'open',0,NULL,0);
     INSERT INTO supportMessages VALUES(77,10,123,'client','Help','2026-11-03T07:00:00.000Z',NULL);`);
 });
 afterAll(() => {
@@ -39,6 +39,11 @@ describe("support AI publication guard", () => {
   it("suppresses a generated reply after a human takeover", async () => {
     await database.exec("UPDATE supportConversations SET needsHuman=1 WHERE id=10");
     expect(await createSupportAiMessageIfCurrent(reply)).toBeNull();
+  });
+  it('suppresses generation from before a takeover even if staff have since enabled AI again', async () => {
+    await database.exec('UPDATE supportConversations SET aiStateVersion=2 WHERE id=10');
+    expect(await createSupportAiMessageIfCurrent({ ...reply, expectedAiVersion: 0 })).toBeNull();
+    expect(await createSupportAiMessageIfCurrent({ ...reply, expectedAiVersion: 2 })).toBeTruthy();
   });
   it.each(["support", "admin", "client"])("suppresses stale generation after a newer %s message", async (senderType) => {
     await database.prepare("INSERT INTO supportMessages (conversationId,senderId,senderType,content) VALUES (10,456,?,'Newer message')").bind(senderType).run();

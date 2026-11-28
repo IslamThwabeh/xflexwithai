@@ -925,7 +925,13 @@ export const supportConversations = sqliteTable("supportConversations", {
   userId: integer("userId").notNull(),
   status: text("status", { length: 20 }).default("open").notNull(), // 'open' | 'closed'
   needsHuman: integer("needsHuman", { mode: 'boolean' }).default(false).notNull(), // student escalated to human
-  needsHumanAt: text("needsHumanAt"), // ISO timestamp when escalation was set, for auto-resume timer
+  needsHumanAt: text("needsHumanAt"), // ISO timestamp when human ownership was set
+  aiResumeAt: text("aiResumeAt"), // optional staff-reviewed UTC return deadline
+  aiHoldReason: text("aiHoldReason"),
+  aiStateVersion: integer("aiStateVersion").default(0).notNull(),
+  aiChangedByType: text("aiChangedByType"),
+  aiChangedById: integer("aiChangedById"),
+  aiChangedAt: text("aiChangedAt"),
   assignedTo: integer("assignedTo"), // support user id handling this conversation
   createdAt: text("createdAt").default(sql`(datetime('now'))`).notNull(),
   updatedAt: text("updatedAt").default(sql`(datetime('now'))`).notNull(),

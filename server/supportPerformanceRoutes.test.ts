@@ -112,6 +112,27 @@ describe("support performance routes", () => {
     expect(result.messages).toHaveLength(1);
   });
 
+  it('includes control state in existing staff change polling without new message traffic', async () => {
+    vi.mocked(db.getSupportConversation).mockResolvedValue({ id: 12, userId: 44, status: 'open', needsHuman: true,
+      aiStateVersion: 5, aiResumeAt: '2026-11-28T13:00:00.000Z', aiHoldReason: 'staff_reviewed' } as any);
+    vi.mocked(db.getSupportMessageChanges).mockResolvedValue([]);
+    const result = await createStaffCaller().supportChat.messageChanges({ conversationId: 12,
+      afterMessageId: 0, changedAfter: '2026-11-28T12:00:00.000Z' });
+    expect(result.conversation).toMatchObject({ aiStateVersion: 5, needsHuman: true });
+    expect(db.getSupportConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not expose internal AI-control actor metadata in student polling', async () => {
+    vi.mocked(db.getOrCreateSupportConversation).mockResolvedValue({ id: 12, userId: 44, status: 'open', needsHuman: true,
+      aiStateVersion: 5, aiChangedById: 456, aiChangedByType: 'support', aiChangedAt: '2026-11-28T12:00:00Z' } as any);
+    vi.mocked(db.getSupportMessageChanges).mockResolvedValue([]);
+    const result = await createStudentCaller().supportChat.myMessageChanges({ afterMessageId: 0, changedAfter: '2026-11-28T12:00:00.000Z' });
+    expect(result.conversation).toMatchObject({ id: 12, aiStateVersion: 5 });
+    expect(result.conversation).not.toHaveProperty('aiChangedById');
+    expect(result.conversation).not.toHaveProperty('aiChangedByType');
+    expect(result.conversation).not.toHaveProperty('aiChangedAt');
+  });
+
   it("infers the student's conversation when loading older history", async () => {
     const cursor = { createdAt: "2026-06-01T10:00:00.000Z", id: 501 };
     vi.mocked(db.getSupportMessageHistory).mockResolvedValue({ messages: [], nextCursor: null });

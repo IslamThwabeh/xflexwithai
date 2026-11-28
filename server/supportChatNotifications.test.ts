@@ -181,7 +181,7 @@ describe("support chat staff notifications", () => {
       replyContent: "Your issue has been resolved.",
       buildEmail: expect.any(Function),
     }));
-    expect(setNeedsHuman).toHaveBeenCalledWith(10, true);
+    expect(setNeedsHuman).not.toHaveBeenCalled(); // the message INSERT trigger owns the takeover
     expect(assignSupportConversation).toHaveBeenCalledWith(expect.objectContaining({
       conversationId: 10,
       assignedTo: 456,
@@ -238,7 +238,7 @@ describe("support chat staff notifications", () => {
       content: "We are following up on your case.",
     });
 
-    expect(setNeedsHuman).toHaveBeenCalledWith(10, true);
+    expect(setNeedsHuman).not.toHaveBeenCalled();
     expect(createNotification).toHaveBeenCalledWith(expect.objectContaining({
       userId: 123,
       actionUrl: "/support",
@@ -661,7 +661,7 @@ describe("support chat staff notifications", () => {
 
     await caller.supportChat.send({ content: "اريد مساعد بشري" });
 
-    expect(setNeedsHuman).toHaveBeenCalledWith(10, true);
+    expect(setNeedsHuman).toHaveBeenCalledWith(10, true, false, 'human_request', { type: 'student', id: 123 });
     expect(createSupportMessage).toHaveBeenNthCalledWith(2, {
       conversationId: 10,
       senderId: 0,
@@ -716,6 +716,24 @@ describe("support chat staff notifications", () => {
     expect(setNeedsHuman).not.toHaveBeenCalledWith(10, false);
     expect(db.createSupportAiMessageIfCurrent).not.toHaveBeenCalled();
     expect(notifyStaffByEvent).toHaveBeenCalledWith("new_support_message", expect.anything());
+  });
+
+  it('cancels a scheduled hold when the student asks for a human again', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    getOrCreateSupportConversation.mockResolvedValue({ id: 10, userId: 123, status: 'open', needsHuman: true,
+      aiHoldReason: 'staff_reviewed', aiResumeAt: new Date(Date.now() + 60_000).toISOString(), aiStateVersion: 4 } as any);
+    await createAuthedCaller().supportChat.send({ content: 'اريد مساعد بشري' });
+    expect(setNeedsHuman).toHaveBeenCalledWith(10, true, false, 'human_request', { type: 'student', id: 123 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('cancels a scheduled hold when staff reply to an already-human conversation', async () => {
+    getSupportConversation.mockResolvedValue({ id: 10, userId: 123, status: 'open', needsHuman: true,
+      aiHoldReason: 'staff_reviewed', aiResumeAt: new Date(Date.now() + 60_000).toISOString(), aiStateVersion: 4 } as any);
+    await createSupportStaffCaller().supportChat.reply({ conversationId: 10, content: 'I will continue reviewing this.' });
+    expect(createSupportMessage).toHaveBeenCalledWith(expect.objectContaining({ senderType: 'support', senderId: 456 }));
+    expect(setNeedsHuman).not.toHaveBeenCalled(); // no stale second takeover after the atomic INSERT
   });
 
   it("routes Yaqoub's academy recovery to humans despite an earlier incorrect broker answer", async () => {

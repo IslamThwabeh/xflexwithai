@@ -1,5 +1,7 @@
 import { eq, desc, and, or, sql, ne, inArray, notInArray, isNotNull, isNull, gte, lte, lt, gt, like, asc, exists, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { changeSupportAiControl, resumeDueSupportAi, type SupportAiControlInput } from './services/support-ai-control.service';
+import { supportAiReturnIsDue, type SupportAiHoldReason } from '../shared/supportAiControl';
 import { executeRecommendationBatch } from './services/recommendation-integrity.service';
 import type { D1Database } from "@cloudflare/workers-types";
 import { findCheckoutIntent, bindCheckoutIntentToOrder, createOrderForCheckoutIntent, CheckoutIntentError, type CheckoutIntent, type CheckoutOrderPlan } from './services/checkout-intent.service';
@@ -15325,7 +15327,10 @@ export async function getOrCreateSupportConversation(userId: number): Promise<Su
       await db.update(supportConversations)
         .set({ status: "open", closedAt: null, updatedAt: now })
         .where(eq(supportConversations.id, existing.id));
-      return { ...existing, status: "open", closedAt: null, updatedAt: now };
+      // The status trigger advances the control version; return its winning state.
+      const reopened = await getSupportConversation(existing.id);
+      if (!reopened) throw new Error('Conversation not found');
+      return reopened;
     }
     return existing;
   }
@@ -15434,6 +15439,7 @@ export async function createSupportAiMessageIfCurrent(input: {
   userId: number;
   triggerMessageId: number;
   content: string;
+  expectedAiVersion?: number;
 }) {
   const database = await getDb();
   if (!database) throw new Error("Database not available");
@@ -15444,6 +15450,7 @@ export async function createSupportAiMessageIfCurrent(input: {
     WHERE EXISTS (
       SELECT 1 FROM supportConversations
       WHERE id=${input.conversationId} AND userId=${input.userId} AND needsHuman=0 AND status='open'
+        AND (${input.expectedAiVersion ?? null} IS NULL OR aiStateVersion=${input.expectedAiVersion ?? null})
     ) AND EXISTS (
       SELECT 1 FROM supportMessages
       WHERE id=${input.triggerMessageId} AND conversationId=${input.conversationId}
@@ -15646,7 +15653,7 @@ export async function closeSupportConversation(conversationId: number) {
     .where(eq(supportConversations.id, conversationId));
 }
 
-export async function setNeedsHuman(conversationId: number, value: boolean, staffAlertRequested = false) {
+export async function setNeedsHuman(conversationId: number, value: boolean, staffAlertRequested = false, reason: SupportAiHoldReason = 'human_review', actor?: { type: 'admin' | 'support' | 'student'; id: number }) {
   const db = await getDb();
   if (!db) return;
   const client = (db as { $client?: D1Database }).$client;
@@ -15659,9 +15666,34 @@ export async function setNeedsHuman(conversationId: number, value: boolean, staf
     .set({
       needsHuman: value,
       needsHumanAt: value ? now : null,
+      aiResumeAt: null,
+      aiHoldReason: value ? reason : null,
+      aiStateVersion: sql`${supportConversations.aiStateVersion} + 1`,
+      aiChangedByType: actor?.type ?? 'system',
+      aiChangedById: actor?.id ?? null,
+      aiChangedAt: now,
       updatedAt: now,
     })
     .where(eq(supportConversations.id, conversationId));
+}
+
+export async function updateSupportAiControl(input: SupportAiControlInput) {
+  const database = await getDb();
+  if (!database) throw new Error('Database not available');
+  return changeSupportAiControl((database as unknown as { $client: D1Database }).$client, input);
+}
+
+export async function resumeSupportAiIfDue(conversation: SupportConversation): Promise<SupportConversation> {
+  if (!supportAiReturnIsDue(conversation)) return conversation;
+  const database = await getDb();
+  if (!database) throw new Error('Database not available');
+  await resumeDueSupportAi((database as unknown as { $client: D1Database }).$client, {
+    conversationId: conversation.id, userId: conversation.userId, expectedVersion: conversation.aiStateVersion,
+  });
+  // Read the winning state even when another takeover won the conditional update.
+  const current = await getSupportConversation(conversation.id);
+  if (!current) throw new Error('Conversation not found');
+  return current;
 }
 
 export async function reopenSupportConversation(conversationId: number) {

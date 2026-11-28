@@ -2142,6 +2142,11 @@ type ParsedSupportAIReply = {
   validationIssue: string | null;
 };
 
+function studentSupportConversation<T extends { aiChangedById?: number | null; aiChangedByType?: string | null; aiChangedAt?: string | null }>(conversation: T) {
+  const { aiChangedById, aiChangedByType, aiChangedAt, ...publicState } = conversation;
+  return publicState;
+}
+
 function isExplicitHumanSupportRequest(content: string) {
   const normalized = content.trim().toLowerCase();
   if (!normalized) return false;
@@ -5879,7 +5884,7 @@ export const appRouter = router({
       });
       // Mark support/admin replies as read
       await db.markClientMessagesRead(conv.id);
-      return { conversation: conv, ...history, checkedAt };
+      return { conversation: studentSupportConversation(conv), ...history, checkedAt };
     }),
 
     // Client: load an older page from their own conversation. The conversation
@@ -5923,7 +5928,7 @@ export const appRouter = router({
         ))) {
           await db.markClientMessagesRead(conv.id);
         }
-        return { conversation: conv, messages, checkedAt: new Date().toISOString() };
+        return { conversation: studentSupportConversation(conv), messages, checkedAt: new Date().toISOString() };
       }),
 
     // Client: send a message (with optional attachment)
@@ -5939,7 +5944,8 @@ export const appRouter = router({
       }))
       .mutation(async ({ ctx, input }) => {
         if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
-        const conv = await db.getOrCreateSupportConversation(ctx.user.id);
+        const storedConversation = await db.getOrCreateSupportConversation(ctx.user.id);
+        const conv = await db.resumeSupportAiIfDue(storedConversation);
         const normalizedAttachmentDuration = typeof input.attachmentDuration === 'number' && Number.isFinite(input.attachmentDuration)
           ? Math.round(input.attachmentDuration)
           : undefined;
@@ -5961,8 +5967,10 @@ export const appRouter = router({
 
         const clientRequestedHumanByText = isExplicitHumanSupportRequest(input.content);
         let humanEscalationNotified = false;
+        if (clientRequestedHumanByText) {
+          await db.setNeedsHuman(conv.id, true, false, 'human_request', { type: 'student', id: ctx.user.id });
+        }
         if (clientRequestedHumanByText && !conv.needsHuman) {
-          await db.setNeedsHuman(conv.id, true);
           await db.createSupportMessage({
             conversationId: conv.id,
             senderId: 0,
@@ -6037,6 +6045,7 @@ export const appRouter = router({
               userId: ctx.user.id,
               triggerMessageId,
               content: aiDecision.answer,
+              expectedAiVersion: conv.aiStateVersion,
             }) : null;
             await recordSupportAiDecisionSafely({
               conversationId: conv.id,
@@ -6151,10 +6160,12 @@ export const appRouter = router({
     }),
 
     // Client: manually re-enable AI responses (clears the needsHuman escalation flag)
-    resumeAI: protectedProcedure.mutation(async ({ ctx }) => {
+    resumeAI: protectedProcedure.input(z.object({ expectedVersion: z.number().int().min(0) })).mutation(async ({ ctx, input }) => {
       if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
       const conv = await db.getOrCreateSupportConversation(ctx.user.id);
-      await db.setNeedsHuman(conv.id, false);
+      const changed = await db.updateSupportAiControl({ conversationId: conv.id,
+        expectedVersion: input.expectedVersion, action: 'enable', actorType: 'student', actorId: ctx.user.id });
+      if (!changed) throw new TRPCError({ code: 'CONFLICT', message: 'Conversation changed. Refresh and try again.' });
       return { success: true };
     }),
 
@@ -6289,6 +6300,7 @@ export const appRouter = router({
           }
           return {
             messages,
+            conversation: await db.getSupportConversation(input.conversationId),
             checkedAt: new Date(),
           };
         },
@@ -6343,11 +6355,8 @@ export const appRouter = router({
           });
         }
 
-        // A human reply means the staff team has taken ownership. Keep AI
-        // paused until staff or the client explicitly resumes it.
-        if (!conv.needsHuman) {
-          await db.setNeedsHuman(conv.id, true);
-        }
+        // Migration 145 takes ownership in the message INSERT transaction.
+        // Do not write a later handoff here: it could overwrite a newer staff decision.
 
         // Notify student when admin/support replies
         if ((isAdmin || ctx.user.id !== conv.userId) && conv.userId) {
@@ -6430,9 +6439,7 @@ export const appRouter = router({
           });
         }
 
-        if (!conv.needsHuman) {
-          await db.setNeedsHuman(conv.id, true);
-        }
+        // The human-message database trigger already paused AI atomically.
 
         await db.createNotification({
           userId: input.userId,
@@ -6499,12 +6506,32 @@ export const appRouter = router({
         return { suggestion: suggestion.answer };
       }),
 
-    // Support/Admin: clear needsHuman flag after admin responds
-    clearEscalation: supportStaffProcedure
-      .input(z.object({ conversationId: z.number() }))
-      .mutation(async ({ input }) => {
-        await db.setNeedsHuman(input.conversationId, false);
+    // Retained name, but old non-versioned pages must refresh before releasing a handoff.
+    clearEscalation: supportModeratorProcedure
+      .input(z.object({ conversationId: z.number().int().positive(), expectedVersion: z.number().int().min(0).optional() }))
+      .mutation(async ({ ctx, input }) => {
+        if (input.expectedVersion === undefined) throw new TRPCError({ code: 'CONFLICT', message: 'Refresh the conversation before enabling AI.' });
+        const changed = await db.updateSupportAiControl({ conversationId: input.conversationId,
+          expectedVersion: input.expectedVersion, action: 'enable', actorType: ctx.admin ? 'admin' : 'support', actorId: ctx.user.id });
+        if (!changed) throw new TRPCError({ code: 'CONFLICT', message: 'Conversation changed. Refresh and try again.' });
         return { success: true };
+      }),
+
+    controlAI: supportModeratorProcedure
+      .input(z.object({
+        conversationId: z.number().int().positive(),
+        expectedVersion: z.number().int().min(0),
+        action: z.enum(['enable', 'pause', 'schedule', 'cancel', 'resolve']),
+        minutes: z.union([z.literal(30), z.literal(60)]).optional(),
+        reviewed: z.boolean().optional(),
+      }).refine(input => input.action !== 'schedule' || (input.reviewed === true && input.minutes !== undefined), {
+        message: 'Review the case and choose a return duration first.',
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const changed = await db.updateSupportAiControl({ ...input,
+          actorType: ctx.admin ? 'admin' : 'support', actorId: ctx.user.id });
+        if (!changed) throw new TRPCError({ code: 'CONFLICT', message: 'Conversation changed. Refresh and try again.' });
+        return { success: true, version: changed.aiStateVersion };
       }),
 
     // Support/Admin: close a conversation

@@ -1,5 +1,7 @@
 # Support AI safeguards and survey reminder email pause
 
+Local follow-up (not released): [Support AI controls](support-ai-controls.md) adds explicit staff controls and opt-in reviewed deadlines. The production behaviour documented below remains the release baseline until that follow-up is deployed.
+
 The owner requested that repeated questionnaire emails stop while website notifications remain available, followed by the first support AI reliability improvements discussed after an account-recovery case.
 
 ## Survey delivery

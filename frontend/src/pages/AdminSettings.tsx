@@ -357,15 +357,15 @@ export default function AdminSettings() {
                 </CardTitle>
                 <CardDescription>
                   {isRtl
-                    ? 'تستمر متابعة الموظف حتى تتم إعادة تفعيل المساعد الذكي صراحةً.'
-                    : 'Human handoffs remain active until AI is explicitly re-enabled.'}
+                    ? 'المتابعة البشرية مستمرة افتراضياً، مع تحكم واضح في عودة المساعد.'
+                    : 'Human handling remains active by default, with explicit AI return controls.'}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-sm text-muted-foreground">
                   {isRtl
-                    ? 'لن يعود المساعد تلقائياً بعد مرور وقت محدد. يستطيع الطالب اختيار استئناف المساعد الذكي، أو يستطيع الموظف إزالة التصعيد من المحادثة لاستئنافه.'
-                    : 'AI does not resume after a timer. The student can choose Resume AI, or staff can clear the conversation escalation to resume it.'}
+                    ? 'من المحادثة، يستطيع الدعم والأدمن تفعيل الرد الآلي الآن أو جدولة عودته بعد ٣٠ دقيقة أو ساعة، بعد مراجعة الحالة وإنهاء ما يحتاج تدخلاً بشرياً. أي رد بشري جديد أو طلب موظف يلغي الموعد. التفعيل يخص رسالة الطالب التالية ولا يرسل رداً على الرسائل السابقة. يستطيع الطالب أيضاً اختيار السماح للذكاء الاصطناعي بالرد.'
+                    : 'In a conversation, support staff and admins can enable AI now or schedule its return after 30 minutes or 1 hour after completing human review. A new human reply or request cancels the deadline. Enabling AI applies to the next student message, without answering old messages. Students can also choose Let AI respond.'}
                 </p>
               </CardContent>
             </Card>

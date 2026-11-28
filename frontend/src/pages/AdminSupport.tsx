@@ -1,4 +1,5 @@
 import AdminClientProfileSheet from "@/components/admin/AdminClientProfileSheet";
+import SupportAiControls from "@/components/admin/SupportAiControls";
 import SupportMessageContent from '@/components/SupportMessageContent';
 import DashboardLayout from "@/components/DashboardLayout";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -247,6 +248,7 @@ export default function AdminSupport() {
     data: messageHistoryData,
     isLoading: loadingMessages,
     refetch: refetchMessages,
+    dataUpdatedAt: historyUpdatedAt,
   } = trpc.supportChat.messageHistory.useQuery(
     { conversationId: selectedConvId!, limit: 50 },
     {
@@ -262,7 +264,7 @@ export default function AdminSupport() {
     ],
     [messageHistoryData, olderMessagePages],
   );
-  const selectedConversation = messageHistoryData?.conversation ?? selectedConversationSummary;
+  const historyConversation = messageHistoryData?.conversation;
   const messageNextCursor = olderMessagePages.length
     ? olderMessagePages.at(-1)?.nextCursor
     : messageHistoryData?.nextCursor;
@@ -352,6 +354,12 @@ export default function AdminSupport() {
     });
   }, [historyMessages, liveMessages]);
 
+  const changedConversation = changesQuery.data?.conversation?.id === selectedConvId ? changesQuery.data.conversation : null;
+  const selectedConversation = historyConversation && changedConversation
+    ? { ...historyConversation, ...((changedConversation.aiStateVersion ?? 0) > (historyConversation.aiStateVersion ?? 0)
+      || ((changedConversation.aiStateVersion ?? 0) === (historyConversation.aiStateVersion ?? 0) && changesQuery.dataUpdatedAt > historyUpdatedAt)
+      ? changedConversation : {}) }
+    : historyConversation ?? changedConversation;
   const selectedData = selectedConversation
     ? { conversation: selectedConversation, messages: selectedMessages }
     : undefined;
@@ -402,15 +410,6 @@ export default function AdminSupport() {
     onSuccess: (data) => {
       updateReplyDraft(data.suggestion);
       toast.success(isRtl ? 'تم توليد اقتراح الرد' : 'AI suggestion generated');
-    },
-    onError: (err) => toast.error(err.message),
-  });
-
-  const clearEscalationMutation = trpc.supportChat.clearEscalation.useMutation({
-    onSuccess: () => {
-      toast.success(isRtl ? 'تمت إزالة علامة التصعيد' : 'Escalation cleared');
-      refetchConvs();
-      refetchMessages();
     },
     onError: (err) => toast.error(err.message),
   });
@@ -930,7 +929,7 @@ export default function AdminSupport() {
             ) : (
               <>
                 {/* Conversation header */}
-                <CardHeader className="z-10 shrink-0 border-b bg-white px-3 py-2 pb-2 dark:bg-slate-950">
+                <CardHeader className="z-10 shrink-0 border-b bg-white px-3 py-2 [.border-b]:pb-2 dark:bg-slate-950">
                   <div className="flex items-center gap-2">
                     <Button
                       variant="ghost"
@@ -950,7 +949,7 @@ export default function AdminSupport() {
                         selectedConversationSummary?.userEmail}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1 mt-1.5 ps-10">
+                  <div className="flex flex-wrap items-center gap-1 mt-1.5 sm:ps-10">
                     <Button
                       variant="outline"
                       size="sm"
@@ -971,8 +970,8 @@ export default function AdminSupport() {
                         })}
                         disabled={assignMutation.isPending}
                       >
-                        <SelectTrigger className="h-7 w-[180px] text-xs">
-                          <SelectValue placeholder={isRtl ? 'تعيين المسؤول' : 'Assign owner'} />
+                        <SelectTrigger className="h-7 w-[140px] sm:w-[180px] text-xs">
+                          <SelectValue className="min-w-0 truncate" placeholder={isRtl ? 'تعيين المسؤول' : 'Assign owner'} />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="unassigned">{isRtl ? 'غير معيّنة' : 'Unassigned'}</SelectItem>
@@ -1018,23 +1017,12 @@ export default function AdminSupport() {
                         {assigneeById.get(selectedData?.conversation?.assignedTo) || `#${selectedData?.conversation?.assignedTo}`}
                       </Badge>
                     )}
-                    {(selectedData?.conversation as any)?.needsHuman && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-xs px-2 text-amber-600 border-amber-300"
-                        onClick={() => clearEscalationMutation.mutate({ conversationId: selectedConvId! })}
-                        disabled={clearEscalationMutation.isPending}
-                      >
-                        <AlertTriangle className="h-3 w-3 me-1" />
-                        {isRtl ? 'إزالة' : 'Clear'}
-                      </Button>
-                    )}
                     {selectedData?.conversation?.status === "open" ? (
                       <Button
                         variant="outline"
                         size="sm"
                         className="h-7 text-xs px-2 text-emerald-600 border-emerald-300 hover:bg-emerald-50"
+                        title={isRtl ? 'إغلاق المحادثة مع حفظ حالة الرد الآلي الحالية' : 'Close the conversation and keep the current AI state'}
                         onClick={() => closeMutation.mutate({ conversationId: selectedConvId! })}
                         disabled={closeMutation.isPending}
                       >
@@ -1054,6 +1042,16 @@ export default function AdminSupport() {
                     ) : null}
                   </div>
                 </CardHeader>
+
+                {selectedData?.conversation && <SupportAiControls
+                  key={`${currentUser?.id}:${selectedData.conversation.id}:${selectedData.conversation.aiStateVersion}`}
+                  conversation={selectedData.conversation}
+                  canManage={isAdmin || !!(adminCheck?.staffRoles as string[] | undefined)?.includes('support')}
+                  isRtl={isRtl}
+                  actorName={selectedData.conversation.aiChangedById === currentUser?.id
+                    ? currentUser?.name ?? undefined : assigneeById.get(selectedData.conversation.aiChangedById ?? -1)}
+                  onChanged={() => { void refetchConvs(); void refetchMessages(); void changesQuery.refetch(); }}
+                />}
 
                 {/* Messages */}
                 <CardContent
