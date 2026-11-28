@@ -1,10 +1,11 @@
+import { ACADEMY_AI_MODEL } from './openaiModels';
 import { ENV } from "./env";
 import { invokeOpenAiChatCompletion, type OpenAiUsageContext } from "./openai";
 
 export type LexaiLanguage = "ar" | "en";
 export type LexaiFlow = "m15" | "h4" | "single" | "feedback" | "feedback_with_image";
 
-const DEFAULT_MODEL = "gpt-4o";
+const DEFAULT_MODEL = ACADEMY_AI_MODEL;
 const RESPONSE_CHAR_LIMIT = 1024;
 const FORCED_LEXAI_LANGUAGE: LexaiLanguage = "ar";
 
@@ -19,7 +20,7 @@ const trimToLimit = (value: string) => {
   return value.slice(0, RESPONSE_CHAR_LIMIT - 3) + "...";
 };
 
-const getSystemPrompt = (language: LexaiLanguage) => {
+export const getSystemPrompt = (language: LexaiLanguage) => {
   if (language === "ar") {
     return "انت محلل فني محترف للعملات. اكتب الرد بالكامل باللغة العربية فقط دون أي جمل إنجليزية. يسمح فقط بالرموز الفنية القياسية مثل XAU/USD و M15 و H4. المطلوب تحليل فني تعليمي من الصورة وليس نصيحة استثمارية شخصية. لا تستخدم عبارات الرفض العامة مثل: لا أستطيع المساعدة. إذا كانت الصورة غير واضحة، اذكر ذلك باختصار ثم قدم أفضل تحليل ممكن مما يظهر. التزم بعدم تجاوز 1024 حرف. لا تضف عدد الاحرف في النهاية.";
   }
@@ -51,7 +52,7 @@ const getExpectedTimeframeRules = (language: LexaiLanguage, expectedTimeframe: s
   return `${getVisibleTimeframeRules(language)}\n- This path is intended for ${expectedTimeframe}. If the image clearly shows a different timeframe, mention that briefly and use the visible timeframe in the title.\n`;
 };
 
-const getAnalysisPrompt = (flow: LexaiFlow, opts: {
+export const getAnalysisPrompt = (flow: LexaiFlow, opts: {
   language: LexaiLanguage;
   timeframe?: string;
   previousAnalysis?: string;

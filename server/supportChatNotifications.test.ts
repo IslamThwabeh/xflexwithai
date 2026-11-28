@@ -348,7 +348,10 @@ describe("support chat staff notifications", () => {
     expect(parsedBody.messages?.[0]?.content).toContain('Arabic phrases such as "حجز الأرباح"');
     expect(parsedBody.messages?.[0]?.content).toContain("Never invent a dashboard page, button, or workflow");
     expect(parsedBody.messages?.[0]?.content).toContain('escalationReason must be "none" exactly when needsHuman=false');
-    expect(parsedBody.temperature).toBe(0.2);
+    expect(parsedBody.model).toBe('gpt-6-luna');
+    expect(parsedBody.temperature).toBeUndefined();
+    expect(parsedBody.reasoning_effort).toBe('none');
+    expect(parsedBody.max_completion_tokens).toBe(400);
     expect(parsedBody.response_format).toMatchObject({
       type: "json_schema",
       json_schema: {

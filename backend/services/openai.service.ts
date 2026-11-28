@@ -1,9 +1,6 @@
 // server/services/openai.service.ts
-import OpenAI from 'openai';
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY
-});
+import { invokeOpenAiChatCompletion } from '../_core/openai';
+import { ACADEMY_AI_MODEL } from '../_core/openaiModels';
 
 export class OpenAIService {
   /**
@@ -18,8 +15,10 @@ export class OpenAIService {
     try {
       const prompt = this.buildPrompt(analysisType, timeframe, userAnalysis);
       
-      const response = await openai.chat.completions.create({
-        model: 'gpt-4-vision-preview',
+      const response = await invokeOpenAiChatCompletion({
+        usage: {endpoint:'flexai.analyzeChart',featureName:'lexai',flowType:'legacy_chart',actionType:analysisType,requestMode:'vision',imageDetail:'high',timeframe},
+        body: {
+        model: ACADEMY_AI_MODEL,
         messages: [
           {
             role: 'user',
@@ -36,10 +35,11 @@ export class OpenAIService {
           }
         ],
         max_tokens: 1500,
-        temperature: 0.7
+        temperature: 0.7,
+        },
       });
       
-      const analysis = response.choices[0].message.content || '';
+      const analysis = response.choices?.[0]?.message?.content || '';
       
       // Limit to 1024 characters for SendPulse compatibility
       if (analysis.length > 1024) {

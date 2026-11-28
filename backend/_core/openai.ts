@@ -1,46 +1,13 @@
 import * as db from "../db";
 import { ENV } from "./env";
 import { logger } from "./logger";
+import { prepareOpenAiChatBody } from './openaiModels';
 
 const OPENAI_API_URL = "https://api.openai.com/v1/chat/completions";
 const OPENAI_MODERATION_API_URL = "https://api.openai.com/v1/moderations";
 
-type OpenAiPricing = {
-  inputUsdPerMillion: number;
-  outputUsdPerMillion: number;
-};
-
-// Estimated pricing only. Review periodically against the live OpenAI pricing page.
-const OPENAI_PRICING_USD_PER_MILLION: Record<string, OpenAiPricing> = {
-  "gpt-4o": {
-    inputUsdPerMillion: 5,
-    outputUsdPerMillion: 15,
-  },
-  "gpt-4o-mini": {
-    inputUsdPerMillion: 0.15,
-    outputUsdPerMillion: 0.6,
-  },
-  "gpt-4-vision-preview": {
-    inputUsdPerMillion: 10,
-    outputUsdPerMillion: 30,
-  },
-};
-
-export function getOpenAiPricingModelKey(model: string | null | undefined) {
-  const normalizedModel = model?.trim();
-  if (!normalizedModel) return null;
-  if (OPENAI_PRICING_USD_PER_MILLION[normalizedModel]) return normalizedModel;
-
-  return Object.keys(OPENAI_PRICING_USD_PER_MILLION)
-    .sort((a, b) => b.length - a.length)
-    .find((pricingModel) => normalizedModel.startsWith(`${pricingModel}-`)) ?? null;
-}
-
-type OpenAiUsage = {
-  prompt_tokens?: number;
-  completion_tokens?: number;
-  total_tokens?: number;
-};
+import { estimateOpenAiCostUsd, OPENAI_PRICING_VERSION, type OpenAiUsage } from '../../shared/openAiPricing';
+export { estimateOpenAiCostUsd, getOpenAiPricingModelKey } from '../../shared/openAiPricing';
 
 export type OpenAiChatCompletionResponse = {
   id?: string;
@@ -83,26 +50,6 @@ export type OpenAiModerationResponse = {
   results?: OpenAiModerationResult[];
 };
 
-export function estimateOpenAiCostUsd(model: string | null | undefined, usage?: OpenAiUsage | null) {
-  if (!model || !usage) return null;
-
-  const pricingModel = getOpenAiPricingModelKey(model);
-  if (!pricingModel) return null;
-
-  const pricing = OPENAI_PRICING_USD_PER_MILLION[pricingModel];
-  if (!pricing) return null;
-
-  const promptTokens = Number(usage.prompt_tokens ?? 0);
-  const completionTokens = Number(usage.completion_tokens ?? 0);
-  if (!Number.isFinite(promptTokens) || !Number.isFinite(completionTokens)) {
-    return null;
-  }
-
-  const inputCost = (promptTokens * pricing.inputUsdPerMillion) / 1_000_000;
-  const outputCost = (completionTokens * pricing.outputUsdPerMillion) / 1_000_000;
-  return Number((inputCost + outputCost).toFixed(6));
-}
-
 async function recordUsageSafely(input: Parameters<typeof db.recordOpenAiUsageEvent>[0]) {
   try {
     await db.recordOpenAiUsageEvent(input);
@@ -133,7 +80,7 @@ export async function invokeOpenAiChatCompletion<TResponse extends OpenAiChatCom
         "content-type": "application/json",
         authorization: `Bearer ${ENV.openaiApiKey}`,
       },
-      body: JSON.stringify(params.body),
+      body: JSON.stringify(prepareOpenAiChatBody(params.body)),
     });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
@@ -171,6 +118,9 @@ export async function invokeOpenAiChatCompletion<TResponse extends OpenAiChatCom
     promptTokens: data.usage?.prompt_tokens ?? null,
     completionTokens: data.usage?.completion_tokens ?? null,
     totalTokens: data.usage?.total_tokens ?? null,
+    cachedPromptTokens: data.usage?.prompt_tokens_details?.cached_tokens ?? null,
+    cacheWritePromptTokens: data.usage?.prompt_tokens_details?.cache_write_tokens ?? null,
+    pricingVersion: OPENAI_PRICING_VERSION,
     estimatedCostUsd: estimateOpenAiCostUsd(responseModel, data.usage),
     success: true,
   });
@@ -230,6 +180,8 @@ export async function invokeOpenAiModeration(params: {
     ...params.usage,
     model: data.model ?? requestedModel,
     requestId: data.id ?? null,
+    estimatedCostUsd: estimateOpenAiCostUsd(data.model ?? requestedModel),
+    pricingVersion: OPENAI_PRICING_VERSION,
     success: true,
   });
   return data;

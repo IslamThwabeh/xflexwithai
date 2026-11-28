@@ -1,3 +1,5 @@
+import { getBrokerProofPrompt } from './services/broker-proof-prompt.service';
+import { ACADEMY_AI_MODEL } from './_core/openaiModels';
 import { CLIENT_PAYMENT_SUMMARY_ROLES, CLIENT_REPORT_ROLES } from '../shared/clientPaymentSummary';
 import { customerCountryCode, isValidCustomerCity } from '../shared/customerLocation';
 import { CUSTOMER_REPORT_SORTS } from '../shared/customerReport';
@@ -78,6 +80,7 @@ import { analyzeLexai } from "./_core/lexai";
 import { invokeOpenAiChatCompletion } from "./_core/openai";
 import { SUPPORT_AI_ACADEMY_KNOWLEDGE } from "./_core/supportAiKnowledge";
 import { getSensitiveSupportReview, isAcademyAccountRecoveryRequest, mentionsVtMarkets } from "./services/support-ai-policy.service";
+import { getSupportGuidance, normalizeSupportText, supportHandoffAcknowledgement } from './services/support-ai-guidance.service';
 import { hashPassword, verifyPassword, generateToken, isValidEmail, isValidPassword, normalizeEmailAddress } from "./_core/auth";
 import { generateFreeVideoPlaybackToken } from "./_core/freeLibraryPlayback";
 import { generateLiveRecordingPlaybackToken } from "./_core/livePackagePlayback";
@@ -1905,42 +1908,7 @@ async function verifyOnboardingProofWithAI(stepId: number, step: string, proofUr
   const depositCurrency = (broker?.minDepositCurrency || 'USD').toUpperCase();
   const amountLabel = `${minimumDeposit} ${depositCurrency}`;
 
-  const prompts: Record<string, string> = {
-    open_account: `You are verifying a broker onboarding proof image. The student claims they opened and verified a real trading account with ${brokerName}.
-
-Analyze this image and determine if it is a legitimate proof of account opening AND verification. Look for:
-- Email confirmation from ${brokerName} or another official broker message tied to the selected broker
-- Account number or client ID visible
-- Mention of account creation, linking, registration, or verification
-- Verification status showing "verified", "approved", or "fully verified"
-- Identity verification confirmation
-- Official ${brokerName} branding, letterhead, or account portal UI
-
-Return a JSON object with exactly these fields:
-{"confidence": 0.0 to 1.0, "reason": "brief explanation"}
-
-confidence should be >= 0.9 if the image clearly shows a broker account opening or verification confirmation.
-confidence should be < 0.5 if the image is unrelated, blurry, or suspicious.
-Respond ONLY with the JSON object, nothing else.`,
-
-    deposit: `You are verifying a broker onboarding proof image. The student claims they deposited at least ${amountLabel} into their ${brokerName} trading account.
-
-Analyze this image and determine if it shows proof of a deposit. Look for:
-- Transaction history showing a deposit into ${brokerName}
-- Deposit confirmation email or account funding confirmation
-- Amount visible (should be >= ${amountLabel}, or a clearly shown equivalent in the account currency)
-- Account balance, wallet balance, or equity showing funds at or above the minimum
-- Official ${brokerName} branding or account portal UI
-
-Return a JSON object with exactly these fields:
-{"confidence": 0.0 to 1.0, "reason": "brief explanation"}
-
-confidence should be >= 0.9 if the image clearly shows a deposit meeting the minimum requirement for ${brokerName}.
-confidence should be < 0.5 if the image is unrelated, blurry, suspicious, or clearly below the required amount.
-Respond ONLY with the JSON object, nothing else.`,
-  };
-
-  const prompt = prompts[step];
+  const prompt = getBrokerProofPrompt(step, brokerName, amountLabel);
   if (!prompt) return; // No AI check for select_broker
 
   let data: any;
@@ -1957,7 +1925,7 @@ Respond ONLY with the JSON object, nothing else.`,
         metadata: JSON.stringify({ stepId, step }),
       },
       body: {
-      model: "gpt-4o",
+      model: ACADEMY_AI_MODEL,
       messages: [
         {
           role: "user",
@@ -2007,7 +1975,7 @@ Respond ONLY with the JSON object, nothing else.`,
 // Support Chat — Working Hours & AI Auto-Reply
 // ============================================================================
 
-const SUPPORT_AI_SYSTEM_PROMPT = `You are the XFlex Trading Academy support assistant. You help students with courses, packages, subscriptions, and platform usage.
+export const SUPPORT_AI_SYSTEM_PROMPT = `You are the XFlex Trading Academy support assistant. You help students with courses, packages, subscriptions, and platform usage.
 
 ${SUPPORT_AI_ACADEMY_KNOWLEDGE}
 
@@ -2092,7 +2060,7 @@ const SUPPORT_AI_ESCALATION_REASONS = [
 type SupportAIIntent = typeof SUPPORT_AI_INTENTS[number];
 type SupportAIEscalationReason = typeof SUPPORT_AI_ESCALATION_REASONS[number];
 
-const SUPPORT_AI_RESPONSE_SCHEMA = {
+export const SUPPORT_AI_RESPONSE_SCHEMA = {
   type: "object",
   properties: {
     intent: {
@@ -2148,8 +2116,9 @@ function studentSupportConversation<T extends { aiChangedById?: number | null; a
 }
 
 function isExplicitHumanSupportRequest(content: string) {
-  const normalized = content.trim().toLowerCase();
+  const normalized = normalizeSupportText(content);
   if (!normalized) return false;
+  if (/(?:لا اريد|ما بدي|لا احتاج|don.t (?:want|need)).{0,30}(?:موظف|دعم بشري|وكيل بشري|human|agent)/i.test(normalized)) return false;
 
   const explicitArabicPhrases = [
     "مساعد بشري",
@@ -2166,9 +2135,11 @@ function isExplicitHumanSupportRequest(content: string) {
     "احكي مع فريق الدعم",
     "أحكي مع فريق الدعم",
   ];
-  if (explicitArabicPhrases.some((phrase) => normalized.includes(phrase.toLowerCase()))) {
+  if (explicitArabicPhrases.some((phrase) => normalized.includes(normalizeSupportText(phrase)))) {
     return true;
   }
+
+  if (/(?:بدي|اريد|ممكن|طلب|احتاج).{0,25}(?:موظف|وكيل بشري|دعم بشري)/.test(normalized)) return true;
 
   return [
     /\b(?:real\s+person|human\s+(?:agent|support|representative)|live\s+agent|support\s+(?:person|agent|representative))\b/i,
@@ -2245,6 +2216,12 @@ function getRepeatedNotificationFailureAutoReply(
     validationIssue: "deterministic_repeated_notification_failure",
     latencyMs: 0,
   };
+}
+
+function getGuidanceAutoReply(messages: Array<{ senderType: string; content: string }>, latest: string): SupportAIReply | null {
+  const guidance = getSupportGuidance(messages, latest);
+  return guidance ? { ...guidance, confidence: 1, decisionSource: 'local_rule', providerRequestId: null,
+    model: null, validationOutcome: 'valid', latencyMs: 0 } : null;
 }
 
 function getVtMarketsMigrationAutoReply(
@@ -2328,7 +2305,7 @@ function parseSupportAIReply(value: unknown): ParsedSupportAIReply | null {
   };
 }
 
-/** Generate a structured AI support decision using GPT-4o-mini. */
+/** Generate a structured support decision with local guidance and the configured model. */
 async function generateSupportAIReply(
   conversationMessages: Array<{ senderType: string; content: string }>,
   usage: {
@@ -2337,8 +2314,14 @@ async function generateSupportAIReply(
     actionType: "support_auto_reply" | "support_suggest_reply";
   },
 ): Promise<SupportAIReply | null> {
-  if (!ENV.openaiApiKey) return null;
   const startedAt = Date.now();
+  const latest = conversationMessages.find(message => message.senderType === 'client')?.content ?? '';
+  const guidance = getSupportGuidance(conversationMessages, latest);
+  if (guidance) return {
+    ...guidance, confidence: 1, decisionSource: 'local_rule', providerRequestId: null,
+    model: null, validationOutcome: 'valid', latencyMs: 0,
+  };
+  if (!ENV.openaiApiKey) return null;
 
   // getSupportMessages returns newest-first. Restore chronological order before
   // taking the latest context, and retain real bot replies so the assistant
@@ -2374,7 +2357,7 @@ async function generateSupportAIReply(
         requestMode: "text",
       },
       body: {
-        model: 'gpt-4o-mini',
+        model: ACADEMY_AI_MODEL,
         messages: chatMessages,
         max_tokens: 400,
         temperature: 0.2,
@@ -2404,6 +2387,8 @@ async function generateSupportAIReply(
         && !recentMessages.some((message) => message.senderType === "client" && mentionsVtMarkets(message.content));
       return {
         ...parsed.reply,
+        ...(parsed.reply.needsHuman && parsed.reply.intent === 'human_request'
+          ? {answer:supportHandoffAcknowledgement(/[\u0600-\u06FF]/.test(latestStudentText),/(?:zoom|زوم|مكالم|\bcall\b)/i.test(latestStudentText))} : {}),
         ...(sensitiveReview ? { ...sensitiveReview, needsHuman: true } : {}),
         ...(unverifiedBrokerMigration ? {
           intent: "other" as const,
@@ -5697,9 +5682,11 @@ export const appRouter = router({
       }),
 
     usageReport: lexaiSupportProcedure
-      .input(z.object({ days: z.number().int().min(1).max(365).optional() }).optional())
-      .query(async ({ input }) => {
-        return db.getOpenAiUsageReport(input?.days ?? 7, { featureName: "lexai" });
+      .input(z.object({ days: z.number().int().min(1).max(365).optional(), scope: z.enum(['lexai','support_chat','all']).optional(), period: z.enum(['rolling','month']).optional() }).optional())
+      .query(async ({ ctx, input }) => {
+        const scope=input?.scope ?? 'lexai';
+        if (scope !== 'lexai' && !ctx.admin) throw new TRPCError({code:'FORBIDDEN',message:'Admin access required for academy-wide usage'});
+        return db.getOpenAiUsageReport(input?.days ?? 7, { featureName: scope === 'all' ? null : scope, period: input?.period });
       }),
 
     addNote: lexaiSupportProcedure
@@ -6009,7 +5996,7 @@ export const appRouter = router({
           } : null;
           const deterministicDecision = attachmentDecision
             ? null
-            : accountDecision ?? getVtMarketsMigrationAutoReply(
+            : accountDecision ?? getGuidanceAutoReply(allMessages, input.content) ?? getVtMarketsMigrationAutoReply(
               allMessages.map(m => ({ senderType: m.senderType, content: m.content })),
               input.content,
               isArabicPreferred,
@@ -10813,7 +10800,7 @@ ${qaText}`;
               metadata: JSON.stringify({ jobId: app.jobId, applicationId: app.id }),
             },
             body: {
-            model: 'gpt-4o-mini',
+            model: ACADEMY_AI_MODEL,
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: userMessage },

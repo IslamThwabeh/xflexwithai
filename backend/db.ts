@@ -1,5 +1,8 @@
 import { eq, desc, and, or, sql, ne, inArray, notInArray, isNotNull, isNull, gte, lte, lt, gt, like, asc, exists, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { closeStaleSupportConversations } from './services/support-auto-close.service';
+import { openAiReportCostSql } from './services/openai-cost-report.service';
+import { academyMonthStart } from '../shared/academyLocale';
 import { changeSupportAiControl, resumeDueSupportAi, type SupportAiControlInput } from './services/support-ai-control.service';
 import { supportAiReturnIsDue, type SupportAiHoldReason } from '../shared/supportAiControl';
 import { executeRecommendationBatch } from './services/recommendation-integrity.service';
@@ -15961,41 +15964,7 @@ export async function reviewBugReport(input: {
 export async function autoCloseStaleConversations(days: number = 3): Promise<number> {
   const db = await getDb();
   if (!db) return 0;
-
-  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-  const now = new Date().toISOString();
-
-  // Find stale open conversations
-  const stale = await db.select({ id: supportConversations.id })
-    .from(supportConversations)
-    .where(
-      and(
-        eq(supportConversations.status, "open"),
-        sql`${supportConversations.updatedAt} < ${cutoff}`
-      )
-    );
-
-  if (stale.length === 0) return 0;
-
-  const ids = stale.map(c => c.id);
-
-  // Insert a system bot message in each conversation
-  for (const convId of ids) {
-    await db.insert(supportMessages).values({
-      conversationId: convId,
-      senderId: 0,
-      senderType: "bot",
-      content: "تم إغلاق هذه المحادثة تلقائيًا لعدم وجود نشاط خلال 3 أيام. يمكنك إعادة فتحها في أي وقت.\n\nThis conversation was automatically closed due to 3 days of inactivity. You can reopen it anytime.",
-      createdAt: now,
-    });
-  }
-
-  // Batch close all stale conversations
-  await db.update(supportConversations)
-    .set({ status: "closed", closedAt: now, updatedAt: now })
-    .where(inArray(supportConversations.id, ids));
-
-  return ids.length;
+  return closeStaleSupportConversations((db as unknown as { $client: D1Database }).$client, days);
 }
 
 export async function getUnreadSupportCount(userId: number): Promise<number> {
@@ -23235,6 +23204,7 @@ export async function listStudentCommunityAuditLogs(input: {
 // ============================================================================
 
 export type OpenAiUsageReport = {
+  estimation?: { recordedCostUsd: number; unknownCostCalls: number; cacheUnknownCalls: number; repricedCalls: number; period: 'rolling' | 'month'; startAt: string };
   rangeDays: number;
   today: {
     totalCostUsd: number;
@@ -23306,6 +23276,9 @@ type RecordOpenAiUsageEventInput = {
   currencyPair?: string | null;
   requestId?: string | null;
   promptTokens?: number | null;
+  cachedPromptTokens?: number | null;
+  cacheWritePromptTokens?: number | null;
+  pricingVersion?: string | null;
   completionTokens?: number | null;
   totalTokens?: number | null;
   estimatedCostUsd?: number | null;
@@ -23317,6 +23290,7 @@ type RecordOpenAiUsageEventInput = {
 
 type OpenAiUsageReportFilters = {
   featureName?: string | null;
+  period?: 'rolling' | 'month';
 };
 
 const EMPTY_OPENAI_USAGE_REPORT: OpenAiUsageReport = {
@@ -23379,6 +23353,9 @@ export async function recordOpenAiUsageEvent(input: RecordOpenAiUsageEventInput)
       currencyPair: normalizeNullableText(input.currencyPair),
       requestId: normalizeNullableText(input.requestId),
       promptTokens: normalizeNullableInteger(input.promptTokens),
+      cachedPromptTokens: normalizeNullableInteger(input.cachedPromptTokens),
+      cacheWritePromptTokens: normalizeNullableInteger(input.cacheWritePromptTokens),
+      pricingVersion: normalizeNullableText(input.pricingVersion),
       completionTokens: normalizeNullableInteger(input.completionTokens),
       totalTokens: normalizeNullableInteger(input.totalTokens),
       estimatedCostUsd: normalizeNullableReal(input.estimatedCostUsd),
@@ -23765,7 +23742,7 @@ export async function getOpenAiUsageReport(days = 7, filters: OpenAiUsageReportF
 
   const normalizedDays = Math.max(1, Math.min(365, Math.round(days || 7)));
   const featureName = normalizeNullableText(filters.featureName);
-  const cutoff = new Date(Date.now() - normalizedDays * 86400000).toISOString();
+  const cutoff = (filters.period === 'month' ? academyMonthStart() : new Date(Date.now() - normalizedDays * 86400000)).toISOString();
   const todayStart = new Date();
   todayStart.setUTCHours(0, 0, 0, 0);
   const todayStartIso = todayStart.toISOString();
@@ -23784,7 +23761,8 @@ export async function getOpenAiUsageReport(days = 7, filters: OpenAiUsageReportF
     ELSE NULL
   END`;
   const dayExpr = sql<string>`substr(${openAiUsageEvents.createdAt}, 1, 10)`;
-  const totalCostExpr = sql<number>`COALESCE(SUM(${openAiUsageEvents.estimatedCostUsd}), 0)`;
+  const eventCostExpr = sql.raw(openAiReportCostSql());
+  const totalCostExpr = sql<number>`COALESCE(SUM(${eventCostExpr}), 0)`;
   const totalCallsExpr = sql<number>`COUNT(*)`;
   const activeUsersExpr = sql<number>`COUNT(DISTINCT ${actorKeyExpr})`;
   const successfulCallsExpr = sql<number>`SUM(CASE WHEN ${openAiUsageEvents.success} = 1 THEN 1 ELSE 0 END)`;
@@ -23806,6 +23784,10 @@ export async function getOpenAiUsageReport(days = 7, filters: OpenAiUsageReportF
         totalCalls: totalCallsExpr,
         activeUsers: activeUsersExpr,
         successfulCalls: successfulCallsExpr,
+        recordedCostUsd: sql<number>`COALESCE(SUM(${openAiUsageEvents.estimatedCostUsd}),0)`,
+        unknownCostCalls: sql<number>`SUM(CASE WHEN ${openAiUsageEvents.success}=1 AND (${eventCostExpr}) IS NULL THEN 1 ELSE 0 END)`,
+        cacheUnknownCalls: sql<number>`SUM(CASE WHEN ${openAiUsageEvents.success}=1 AND ${openAiUsageEvents.promptTokens}>0 AND ${openAiUsageEvents.cachedPromptTokens} IS NULL AND (${eventCostExpr}) IS NOT NULL THEN 1 ELSE 0 END)`,
+        repricedCalls: sql<number>`SUM(CASE WHEN ${openAiUsageEvents.success}=1 AND ${openAiUsageEvents.pricingVersion} IS NULL AND (${eventCostExpr})>0 THEN 1 ELSE 0 END)`,
         failedCalls: failedCallsExpr,
         promptTokens: promptTokensExpr,
         completionTokens: completionTokensExpr,
@@ -23898,6 +23880,13 @@ export async function getOpenAiUsageReport(days = 7, filters: OpenAiUsageReportF
 
     return {
       rangeDays: normalizedDays,
+      estimation: {
+        recordedCostUsd: Number(totalsRow?.recordedCostUsd ?? 0),
+        unknownCostCalls: Number(totalsRow?.unknownCostCalls ?? 0),
+        cacheUnknownCalls: Number(totalsRow?.cacheUnknownCalls ?? 0),
+        repricedCalls: Number(totalsRow?.repricedCalls ?? 0),
+        period: filters.period ?? 'rolling', startAt: cutoff,
+      },
       today: {
         totalCostUsd: Number(todayRow?.totalCostUsd ?? 0),
         totalCalls: Number(todayRow?.totalCalls ?? 0),

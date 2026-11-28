@@ -119,7 +119,7 @@ function formatUsd(value: number, locale: string) {
   const amount = new Intl.NumberFormat(locale, {
     numberingSystem: "latn",
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 6,
   }).format(value || 0);
 
   return `USD ${amount}`;
@@ -264,6 +264,7 @@ export default function AdminLexai() {
   const [priorityDraft, setPriorityDraft] = useState<(typeof LEXAI_SUPPORT_CASE_PRIORITIES)[number]>("normal");
   const [adminAssignee, setAdminAssignee] = useState("unassigned");
   const [usageDays, setUsageDays] = useState("7");
+  const [usageScope, setUsageScope] = useState<'lexai'|'support_chat'|'all'>('lexai');
   const [statusNote, setStatusNote] = useState("");
   const [noteText, setNoteText] = useState("");
   const [pauseReason, setPauseReason] = useState("");
@@ -316,7 +317,7 @@ export default function AdminLexai() {
     isLoading: loadingUsageReport,
     isFetching: fetchingUsageReport,
   } = trpc.lexaiSupport.usageReport.useQuery(
-    { days: Number(usageDays) },
+    { days: usageDays === 'month' ? 30 : Number(usageDays), period: usageDays === 'month' ? 'month' : 'rolling', scope: isAdmin ? usageScope : 'lexai' },
     { refetchInterval: 60_000 },
   );
 
@@ -627,18 +628,27 @@ export default function AdminLexai() {
               </CardTitle>
               <CardDescription>
                 {isRtl
-                  ? "ملخص تشغيلي سريع للتكلفة والاستهلاك داخل LexAI فقط."
-                  : "A compact operator view of cost and usage inside LexAI only."}
+                  ? "تقدير تكلفة الرموز بالدولار، وليس فاتورة المزوّد. اليوم والتجميع اليومي بتوقيت UTC؛ الشهر الحالي حسب توقيت فلسطين."
+                  : "Estimated token cost in USD, not a provider invoice. Today and daily groups use UTC; the current month uses Palestine time."}
               </CardDescription>
             </div>
 
-            <div className="flex items-center gap-3 self-start">
+            <div className="flex flex-wrap items-center gap-3 self-start">
+              {isAdmin && <Select value={usageScope} onValueChange={value=>setUsageScope(value as typeof usageScope)}>
+                <SelectTrigger className="w-[160px]" aria-label={isRtl ? 'نطاق الاستهلاك' : 'Usage scope'}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="lexai">LexAI</SelectItem>
+                  <SelectItem value="support_chat">{isRtl ? 'ذكاء الدعم' : 'Support AI'}</SelectItem>
+                  <SelectItem value="all">{isRtl ? 'كل خدمات الذكاء' : 'All AI features'}</SelectItem>
+                </SelectContent>
+              </Select>}
               {(loadingUsageReport || fetchingUsageReport) && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
               <Select value={usageDays} onValueChange={setUsageDays}>
                 <SelectTrigger className="w-[160px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="month">{isRtl ? 'الشهر الحالي' : 'Current month'}</SelectItem>
                   <SelectItem value="1">{isRtl ? "آخر 24 ساعة" : "Last 24 hours"}</SelectItem>
                   <SelectItem value="7">{isRtl ? "آخر 7 أيام" : "Last 7 days"}</SelectItem>
                   <SelectItem value="30">{isRtl ? "آخر 30 يوماً" : "Last 30 days"}</SelectItem>
@@ -649,16 +659,21 @@ export default function AdminLexai() {
           </CardHeader>
 
           <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground" role="status">
+              {isRtl
+                ? `التقديرات القديمة تُحسب بالأسعار المصححة دون تغيير السجل. ${usageReport?.estimation?.unknownCostCalls ?? 0} استدعاء ناجح غير مسعّر مستبعد من المجموع؛ ${usageReport?.estimation?.cacheUnknownCalls ?? 0} استدعاء دون تفاصيل التخزين المؤقت محسوب بسعر الإدخال الكامل.`
+                : `Legacy estimates use corrected prices without changing recorded history. ${usageReport?.estimation?.unknownCostCalls ?? 0} successful unpriced calls are excluded; ${usageReport?.estimation?.cacheUnknownCalls ?? 0} calls lack cache details and assume full input price.`}
+            </p>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
               <UsageMetricCard
-                label={isRtl ? "تكلفة اليوم" : "Today's Cost"}
+                label={isRtl ? "تقدير اليوم" : "Today's Estimate"}
                 value={formatUsd(usageReport?.today.totalCostUsd ?? 0, locale)}
                 hint={isRtl
                   ? `${usageReport?.today.totalCalls ?? 0} استدعاء اليوم`
                   : `${usageReport?.today.totalCalls ?? 0} calls today`}
               />
               <UsageMetricCard
-                label={isRtl ? "تكلفة الفترة" : "Range Cost"}
+                label={isRtl ? "تقدير الفترة" : "Range Estimate"}
                 value={formatUsd(usageReport?.totals.totalCostUsd ?? 0, locale)}
                 hint={isRtl
                   ? `${usageReport?.totals.successfulCalls ?? 0} ناجح / ${usageReport?.totals.failedCalls ?? 0} فاشل`
@@ -675,8 +690,8 @@ export default function AdminLexai() {
                 label={isRtl ? "المستخدمون النشطون" : "Active Users"}
                 value={new Intl.NumberFormat(locale).format(usageReport?.totals.activeUsers ?? 0)}
                 hint={isRtl
-                  ? `${usageReport?.rangeDays ?? Number(usageDays)} يوم`
-                  : `${usageReport?.rangeDays ?? Number(usageDays)} day range`}
+                  ? usageDays === 'month' ? 'الشهر الحالي بتوقيت فلسطين' : `${usageReport?.rangeDays ?? Number(usageDays)} يوم`
+                  : usageDays === 'month' ? 'Current month, Palestine time' : `${usageReport?.rangeDays ?? Number(usageDays)} day range`}
               />
             </div>
 
