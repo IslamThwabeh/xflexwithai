@@ -48,6 +48,7 @@ import {
 } from "../services/payment-proof-upload.service";
 import { checkScheduledEmailOutboxHealth } from "../services/email-outbox-health-monitor.service";
 import { runPriorityDeliveryLanes } from "../services/worker-priority-delivery.service";
+import { runSupportStaffEmailJobs } from '../services/support-staff-email-runtime.service';
 import { LIVE_PACKAGE_SLUG, parseLivePackageConfig } from "../services/live-package.service";
 import {
   FINANCIAL_RECEIPT_MAX_BYTES,
@@ -131,10 +132,15 @@ async function runFrequentEmailJobs(scheduledMinute: number) {
       maxBatches: FREE_PLAN_RECOMMENDATION_PROVIDER_BATCH_LIMIT,
       source: "scheduled",
     }),
-    drainSupportReplies: () => drainGenericEmailOutbox({
-      limit: PRIORITY_EMAIL_OUTBOX_DRAIN_LIMIT,
-      deliveryClasses: ["critical", "urgent"],
-    }),
+    drainSupportReplies: async () => {
+      let reservedStaffRequests = 0;
+      try { reservedStaffRequests = (await runSupportStaffEmailJobs({ limit: 1 })).attempted; }
+      catch { reservedStaffRequests = 1; logger.error('[CRON] Durable support staff delivery needs attention'); }
+      return drainGenericEmailOutbox({
+        limit: PRIORITY_EMAIL_OUTBOX_DRAIN_LIMIT - reservedStaffRequests,
+        deliveryClasses: ["critical", "urgent"],
+      });
+    },
     recommendationFailureProviderRequests: FREE_PLAN_RECOMMENDATION_PROVIDER_BATCH_LIMIT,
     onError: (lane, error) => logger.error(`[CRON] Priority ${lane} delivery failed`, {
       error: error instanceof Error ? error.message : String(error),

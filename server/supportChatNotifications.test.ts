@@ -257,7 +257,7 @@ describe("support chat staff notifications", () => {
     });
 
     await vi.waitFor(() => {
-      expect(setNeedsHuman).toHaveBeenCalledWith(10, true);
+      expect(setNeedsHuman).toHaveBeenCalledWith(10, true, true);
       expect(createSupportMessage).toHaveBeenCalledWith({
         conversationId: 10,
         senderId: 0,
@@ -306,7 +306,7 @@ describe("support chat staff notifications", () => {
           actionUrl: "/admin/support?conversationId=10",
           coalesceKey: "support_conversation:10",
           contentEn: expect.stringContaining("Client: Student User"),
-          metadata: { userId: 123, conversationId: 10 },
+          metadata: { userId: 123, conversationId: 10, sourceMessageId: 77 },
         }),
       );
     });
@@ -458,7 +458,7 @@ describe("support chat staff notifications", () => {
 
     expect(notifyStaffByEvent).toHaveBeenCalledWith(
       "human_escalation",
-      expect.objectContaining({ metadata: { userId: 123, conversationId: 10 } }),
+      expect.objectContaining({ metadata: { userId: 123, conversationId: 10, sourceMessageId: 84 } }),
     );
     expect(createSupportMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({
       senderType: "bot", content: expect.not.stringContaining("Please share the lesson number."),
@@ -491,7 +491,7 @@ describe("support chat staff notifications", () => {
       "human_escalation",
       expect.objectContaining({
         coalesceKey: "support_conversation:10",
-        metadata: { userId: 123, conversationId: 10 },
+        metadata: { userId: 123, conversationId: 10, sourceMessageId: 86 },
       }),
     );
   });
@@ -576,7 +576,7 @@ describe("support chat staff notifications", () => {
       expect.objectContaining({
         coalesceKey: "support_conversation:10",
         contentEn: expect.stringContaining("low_confidence"),
-        metadata: { userId: 123, conversationId: 10 },
+        metadata: { userId: 123, conversationId: 10, sourceMessageId: 92 },
       }),
     );
     expect(recordSupportAiDecision).toHaveBeenCalledWith(expect.objectContaining({
@@ -672,7 +672,7 @@ describe("support chat staff notifications", () => {
       "human_escalation",
       expect.objectContaining({
         coalesceKey: "support_conversation:10",
-        metadata: { userId: 123, conversationId: 10 },
+        metadata: { userId: 123, conversationId: 10, sourceMessageId: 77 },
       }),
     );
     expect(fetchMock).not.toHaveBeenCalled();

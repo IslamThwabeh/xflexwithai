@@ -50,6 +50,7 @@ type SendEmailInput = {
   headers?: Record<string, string>;
   audit?: EmailAuditInput;
   skipSupportForwarding?: boolean;
+  providerIdentity?: { idempotencyKey?: string; clientReference: string };
 };
 
 async function writeEmailDeliveryAudit(input: SendEmailInput, outcome: {
@@ -109,7 +110,7 @@ async function sendViaZeptoMail(input: SendEmailInput): Promise<ProviderSendResu
     ? rawToken
     : `Zoho-enczapikey ${rawToken}`;
 
-  const clientReference = crypto.randomUUID();
+  const clientReference = input.providerIdentity?.clientReference ?? crypto.randomUUID();
   const res = await fetch(apiUrl, {
     method: "POST",
     signal: emailProviderSignal(),
@@ -127,6 +128,7 @@ async function sendViaZeptoMail(input: SendEmailInput): Promise<ProviderSendResu
         : {}),
       subject: input.subject,
       client_reference: clientReference,
+      ...(input.providerIdentity?.idempotencyKey ? { idempotency_key: input.providerIdentity.idempotencyKey } : {}),
       textbody: input.text,
       htmlbody: input.html || input.text.replace(/\n/g, "<br/>"),
     }),
@@ -134,9 +136,14 @@ async function sendViaZeptoMail(input: SendEmailInput): Promise<ProviderSendResu
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
+    if (input.providerIdentity?.idempotencyKey && /\bSM_158\b/.test(body) && /\bTM_7001\b/.test(body)) {
+      throw Object.assign(new EmailSendError('Previous support email submission requires reconciliation', {
+        category: 'unknown', attemptedProviders: ['zeptomail'], providerUsed: 'zeptomail',
+      }), { duplicateSubmission: true });
+    }
     const trimmed = (body || "").trim();
     const suffix = trimmed ? `: ${trimmed}` : "";
-    throw new Error(`ZeptoMail failed (${res.status}${res.statusText ? ` ${res.statusText}` : ""})${suffix}`);
+    throw Object.assign(new Error(`ZeptoMail failed (${res.status}${res.statusText ? ` ${res.statusText}` : ""})${suffix}`), { providerStatus: res.status });
   }
 
   const response = await res.json().catch(() => null) as { request_id?: unknown } | null;
@@ -144,6 +151,48 @@ async function sendViaZeptoMail(input: SendEmailInput): Promise<ProviderSendResu
     requestId: typeof response?.request_id === "string" ? response.request_id : null,
     clientReference,
   };
+}
+
+/** Internal durable support transport. Caller owns frozen recipient eligibility and retries.
+ * Never forward company copies or fall back to another provider after an uncertain send.
+ */
+export async function sendFrozenSupportStaffEmail(input: {
+  id: string; clientReference: string; to: string; recipients: StaffBccBatchRecipient[];
+  subject: string; text: string; html: string; eventType: string; conversationId: number;
+  useProviderIdempotency?: boolean;
+}): Promise<{ requestId: string | null }> {
+  if (!input.id || input.id.length > 100 || input.recipients.length > 50
+    || !isLikelyValidEmail(input.to) || input.recipients.some(r => !isLikelyValidEmail(r.email) || normalizeEmailAddress(r.email) === normalizeEmailAddress(input.to))
+    || new Set(input.recipients.map(r => normalizeEmailAddress(r.email))).size !== input.recipients.length
+    || !['auto','zeptomail'].includes(ENV.emailProvider)) {
+    throw new EmailSendError('Invalid durable support email configuration', {
+      category: 'config', attemptedProviders: [], providerUsed: null,
+    });
+  }
+  let result: ProviderSendResult;
+  try {
+    result = await sendViaZeptoMail({ to: input.to, bcc: input.recipients.map(r => r.email),
+      subject: input.subject, text: input.text, html: input.html, skipSupportForwarding: true,
+      providerIdentity: { ...(input.useProviderIdempotency ? { idempotencyKey: input.id } : {}), clientReference: input.clientReference } });
+  } catch (error) {
+    if ((error as { duplicateSubmission?: boolean })?.duplicateSubmission) throw error;
+    throw Object.assign(new EmailSendError('Durable support provider attempt failed', {
+      category: categorizeEmailError(error), attemptedProviders: ['zeptomail'], providerUsed: 'zeptomail',
+    }), { retryableRejected: (error as { providerStatus?: number })?.providerStatus === 429 });
+  }
+  // This existing audit helper is best effort. Its failure must not change acceptance.
+  try {
+    const { logEmailDeliveryAttempts } = await import('../db');
+    await logEmailDeliveryAttempts([
+      { email: input.to, userId: null, mode: 'bcc_batch_primary' },
+      ...input.recipients.map(r => ({ email: r.email, userId: r.userId ?? null, mode: 'bcc_batch' })),
+    ].map(r => ({ recipientEmail: r.email, recipientUserId: r.userId, subject: input.subject,
+      eventType: input.eventType, templateId: 'staff_alert', status: 'sent', provider: 'zeptomail',
+      providerRequestId: result.requestId, providerClientReference: result.clientReference,
+      metadata: { deliveryMode: r.mode, providerBatchKey: input.id, conversationId: input.conversationId,
+        recipientCount: input.recipients.length + 1, supportSessionDelivery: true, providerIdempotencyUsed: !!input.useProviderIdempotency } })));
+  } catch { /* Acceptance is authoritative; durable dispatch state is persisted by caller. */ }
+  return { requestId: result.requestId };
 }
 
 async function sendViaResend(input: SendEmailInput) {

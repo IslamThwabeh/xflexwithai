@@ -489,6 +489,37 @@ export default function AdminEmailLogs() {
               </div>
             </div>
 
+            {outboxHealth?.supportStaff && (
+              <div role="status" className="rounded-lg border px-3 py-2 text-sm">
+                <p className="font-medium">{isRtl ? 'تنبيهات محادثات الدعم للفريق' : 'Staff support conversation alerts'}</p>
+                <p className="text-xs text-muted-foreground">
+                  {outboxHealth.supportStaff.mode === 'shadow'
+                    ? (isRtl ? 'مراقبة فقط؛ لم يتغير الإرسال الحالي.' : 'Observation only; current sending is unchanged.')
+                    : (isRtl ? `معلقة: ${outboxHealth.supportStaff.pending}، قيد الإرسال: ${outboxHealth.supportStaff.processing}`
+                      : `Pending: ${outboxHealth.supportStaff.pending}, processing: ${outboxHealth.supportStaff.processing}`)}
+                </p>
+                {(outboxHealth.supportStaff.review > 0 || outboxHealth.supportStaff.failed > 0 || outboxHealth.supportStaff.stale) && (
+                  <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                    {isRtl ? `تحتاج متابعة: ${outboxHealth.supportStaff.review}، فشل الإرسال: ${outboxHealth.supportStaff.failed}. راجع سجل التسليم وحالة المحادثات قبل إعادة الإرسال.`
+                      : `Needs review: ${outboxHealth.supportStaff.review}, failed: ${outboxHealth.supportStaff.failed}. Check delivery evidence and conversation status before resending.`}
+                  </p>
+                )}
+                {outboxHealth.supportStaff.stale && <p className="text-xs text-amber-700 dark:text-amber-300">{isRtl ? 'بعض تنبيهات الفريق متأخرة وتحتاج إلى متابعة.' : 'Some staff alerts are delayed and need attention.'}</p>}
+                {!!outboxHealth.supportStaff.issues?.length && (
+                  <ul className="mt-2 space-y-1 text-xs">
+                    {outboxHealth.supportStaff.issues.map(issue => (
+                      <li key={issue.id}>
+                        <a className="underline underline-offset-2" href={`/admin/support?conversationId=${issue.conversationId}`}>
+                          {isRtl ? `محادثة ${issue.conversationId} — ${issue.state === 'review' ? 'تحتاج مراجعة التسليم' : 'فشل الإرسال'}`
+                            : `Conversation ${issue.conversationId} — ${issue.state === 'review' ? 'delivery needs review' : 'send failed'}`}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
               <span>
                 {isRtl ? 'أقدم معلقة: ' : 'Oldest pending: '}

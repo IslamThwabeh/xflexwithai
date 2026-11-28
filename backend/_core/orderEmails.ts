@@ -932,7 +932,7 @@ export async function sendStaffAlertEmail(data: {
   }
 }
 
-export async function sendStaffAlertBccEmail(data: {
+export async function buildStaffAlertBccPayload(data: {
   to: string;
   bcc: StaffBccBatchRecipient[];
   eventType: string;
@@ -965,6 +965,11 @@ export async function sendStaffAlertBccEmail(data: {
     metadata: { actionUrl: data.actionUrl },
   });
 
+  return payload;
+}
+
+export async function sendStaffAlertBccEmail(data: Parameters<typeof buildStaffAlertBccPayload>[0]) {
+  const payload = await buildStaffAlertBccPayload(data);
   try {
     await sendStaffBccBatch({
       to: data.to,

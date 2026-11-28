@@ -3521,3 +3521,85 @@ export const staffSessionsRelations = relations(staffSessions, ({ one }) => ({
     references: [users.id],
   }),
 }));
+
+// Opt-in staff support email state. UI task types never control delivery dedupe.
+export const supportEmailControl = sqliteTable('support_email_control', {
+  id: integer('id').primaryKey(),
+  mode: text('mode', { enum: ['off','shadow','enforce','rollback'] }).notNull().default('off'),
+  allConversations: integer('all_conversations').notNull().default(0),
+  providerVerified: integer('provider_verified').notNull().default(0),
+  activatedAt: text('activated_at'),
+}, table => [check('support_email_control_singleton', sql`${table.id}=1`),
+  check('support_email_control_mode', sql`${table.mode} IN ('off','shadow','enforce','rollback')`),
+  check('support_email_control_all', sql`${table.allConversations} IN (0,1)`),
+  check('support_email_control_verified', sql`${table.providerVerified} IN (0,1)`)]);
+
+export const supportEmailCohort = sqliteTable('support_email_cohort', {
+  conversationId: integer('conversation_id').primaryKey().references(() => supportConversations.id),
+});
+
+export const supportEmailSessions = sqliteTable('support_email_sessions', {
+  conversationId: integer('conversation_id').primaryKey().references(() => supportConversations.id),
+  generation: integer('generation').notNull().default(1),
+  lastActivityAt: text('last_activity_at').notNull(),
+  latestClientId: integer('latest_client_id').notNull().default(0),
+  latestHumanId: integer('latest_human_id').notNull().default(0),
+  escalationVersion: integer('escalation_version').notNull().default(0),
+  closed: integer('closed').notNull().default(0),
+  overdueAt: text('overdue_at'),
+  overdueGeneration: integer('overdue_generation'),
+}, table => [index('idx_support_email_overdue').on(table.overdueAt, table.conversationId).where(sql`${table.overdueAt} IS NOT NULL`)]);
+
+export const supportEmailEvents = sqliteTable('support_email_events', {
+  eventKey: text('event_key').primaryKey(),
+  conversationId: integer('conversation_id').notNull().references(() => supportConversations.id),
+  generation: integer('generation').notNull(),
+  sourceMessageId: integer('source_message_id'),
+  escalationVersion: integer('escalation_version').notNull().default(0),
+  eventType: text('event_type').notNull(),
+  state: text('state').notNull(),
+  dueAt: text('due_at').notNull(),
+  createdAt: text('created_at').notNull(),
+  dispatchAlertKey: text('dispatch_alert_key'),
+  outcome: text('outcome'),
+}, table => [index('idx_support_email_events_due').on(table.state, table.dueAt, table.eventKey),
+  index('idx_support_email_events_conversation').on(table.conversationId, table.eventType, table.escalationVersion),
+  check('support_email_event_type', sql`${table.eventType} IN ('new_support_message','human_escalation','support_unanswered')`),
+  check('support_email_event_state', sql`${table.state} IN ('evaluating','handled','ignored')`)]);
+
+export const supportEmailAlerts = sqliteTable('support_email_alerts', {
+  alertKey: text('alert_key').primaryKey(),
+  reservationToken: text('reservation_token').notNull(),
+});
+
+export const supportEmailDispatches = sqliteTable('support_email_dispatches', {
+  id: text('id').primaryKey(),
+  alertKey: text('alert_key').notNull(),
+  conversationId: integer('conversation_id').notNull().references(() => supportConversations.id),
+  generation: integer('generation').notNull(),
+  eventType: text('event_type').notNull(),
+  coveredClientId: integer('covered_client_id').notNull(),
+  humanIdAtQueue: integer('human_id_at_queue').notNull(),
+  toEmail: text('to_email').notNull(),
+  recipientsJson: text('recipients_json').notNull(),
+  subject: text('subject').notNull(),
+  bodyText: text('body_text').notNull(),
+  bodyHtml: text('body_html').notNull(),
+  providerConfig: text('provider_config').notNull(),
+  providerIdempotency: integer('provider_idempotency').notNull().default(0),
+  recipientCount: integer('recipient_count').notNull(),
+  state: text('state').notNull(),
+  nextAttemptAt: text('next_attempt_at').notNull(),
+  leaseToken: text('lease_token'),
+  attempts: integer('attempts').notNull().default(0),
+  firstAttemptAt: text('first_attempt_at'),
+  providerClientReference: text('provider_client_reference').notNull().unique(),
+  providerRequestId: text('provider_request_id'),
+  acceptedAt: text('accepted_at'),
+  reason: text('reason'),
+  createdAt: text('created_at').notNull(),
+}, table => [index('idx_support_email_dispatch_due').on(table.state, table.nextAttemptAt, table.id),
+  index('idx_support_email_dispatch_alert').on(table.alertKey, table.state, table.nextAttemptAt, table.id),
+  index('idx_support_email_dispatch_conversation').on(table.conversationId, table.generation, table.eventType),
+  check('support_email_dispatch_idempotency', sql`${table.providerIdempotency} IN (0,1)`),
+  check('support_email_dispatch_state', sql`${table.state} IN ('shadow','pending','sending','accepted','review','skipped','failed')`)]);

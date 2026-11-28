@@ -133,7 +133,8 @@ import {
 } from './services/live-package.service';
 import { logger } from './_core/logger';
 import { errorChainMatches, isSqliteUniqueConstraintError } from './_core/databaseErrors';
-import { sendWelcomeEmail, sendMilestoneEmail, sendQuizFeedbackEmail, sendStaffAlertEmail, sendStaffAlertBccEmail } from './_core/orderEmails';
+import { sendWelcomeEmail, sendMilestoneEmail, sendQuizFeedbackEmail, sendStaffAlertEmail, sendStaffAlertBccEmail, buildStaffAlertBccPayload } from './_core/orderEmails';
+import { supportEmailMode, queueSupportStaffEmail, finishSupportEmailEvaluation, reconcileSupportStaffWebhook, requestSupportStaffEscalation, supportStaffEmailHealth } from './services/support-staff-email.service';
 import {
   derivePendingServiceDays,
   getRemainingTimedServiceDays,
@@ -15645,9 +15646,14 @@ export async function closeSupportConversation(conversationId: number) {
     .where(eq(supportConversations.id, conversationId));
 }
 
-export async function setNeedsHuman(conversationId: number, value: boolean) {
+export async function setNeedsHuman(conversationId: number, value: boolean, staffAlertRequested = false) {
   const db = await getDb();
   if (!db) return;
+  const client = (db as { $client?: D1Database }).$client;
+  if (value && staffAlertRequested && client && await supportEmailMode(client, conversationId) !== 'off') {
+    await requestSupportStaffEscalation(client, conversationId);
+    return;
+  }
   const now = new Date().toISOString();
   await db.update(supportConversations)
     .set({
@@ -25865,6 +25871,10 @@ export async function recordZeptoMailWebhookEvent(input: {
   }).onConflictDoNothing({
     target: [emailProviderWebhookEvents.provider, emailProviderWebhookEvents.providerEventId],
   }).returning({ id: emailProviderWebhookEvents.id });
+  if (input.deliveryStatus && input.providerClientReference?.startsWith('support:')) {
+    const client = (db as { $client?: D1Database }).$client;
+    if (client) await reconcileSupportStaffWebhook(client, input.providerClientReference, input.providerRequestId, receivedAt);
+  }
   if (!inserted) return { duplicate: true, matchedLogCount: 0 };
 
   const matchedLogs = mergeZeptoMailDeliveryLogMatchRows(await Promise.all(
@@ -27470,6 +27480,27 @@ type CoalescedStaffNotificationValue = InsertStaffNotification & {
   createdAt: string;
 };
 
+async function dismissSupportEmailIntent(client: D1Database, conversationId: number, eventType: string,
+  metadata: Record<string, unknown> | undefined, reason: string) {
+  await client.prepare(`UPDATE support_email_events SET state='ignored',outcome=?
+    WHERE conversation_id=? AND state='evaluating' AND (event_key=? OR source_message_id=?
+      OR (?='human_escalation' AND event_type='human_escalation' AND escalation_version=(
+        SELECT escalation_version FROM support_email_sessions WHERE conversation_id=?)))`)
+    .bind(reason, conversationId, String(metadata?.supportEmailEventKey ?? ''), Number(metadata?.sourceMessageId) || null, eventType, conversationId).run();
+}
+
+export async function finishSupportStaffEmailRouting(conversationId: number, messageId: number) {
+  try {
+    const client = (await getDb())?.$client as D1Database | undefined;
+    if (client && await supportEmailMode(client, conversationId) !== 'off') await finishSupportEmailEvaluation(client, messageId);
+  } catch { logger.error('[SUPPORT_EMAIL] Routing receipt pending recovery', { conversationId, messageId }); }
+}
+
+export async function getSupportStaffEmailHealth() {
+  const client = (await getDb())?.$client as D1Database | undefined;
+  return client ? supportStaffEmailHealth(client) : null;
+}
+
 export async function upsertCoalescedStaffNotification(
   database: any,
   value: CoalescedStaffNotificationValue,
@@ -27545,6 +27576,7 @@ export async function notifyStaffByEvent(
     dedupeKey?: string;
     coalesceKey?: string;
     metadata?: Record<string, unknown>;
+    defer?: (task: Promise<unknown>) => void;
   },
 ) {
   const db = await getDb();
@@ -27552,6 +27584,12 @@ export async function notifyStaffByEvent(
 
   const eventConfig = STAFF_NOTIFICATION_EVENTS[eventType];
   if (!eventConfig) return;
+
+  const supportClient = (db as { $client?: D1Database }).$client;
+  const conversationId = Number(data.metadata?.conversationId);
+  const isSupportEvent = eventType === 'new_support_message' || eventType === 'human_escalation';
+  const supportMode = isSupportEvent && Number.isSafeInteger(conversationId) && conversationId > 0 && supportClient
+    ? await supportEmailMode(supportClient, conversationId) : 'off';
 
   const actionUrl = data.actionUrl || eventConfig.actionUrl;
   const metadataStr = data.metadata ? JSON.stringify(data.metadata) : undefined;
@@ -27647,8 +27685,11 @@ export async function notifyStaffByEvent(
   const globalEmailPrefs: Record<string, boolean> = emailPrefsRaw ? JSON.parse(emailPrefsRaw) : {};
 
   // Skip email entirely if this event is disabled globally
-  if (globalEmailPrefs[eventType] === false) return;
-  if (!shouldSendEmail) return;
+  if (globalEmailPrefs[eventType] === false) {
+    if (supportMode !== 'off' && supportClient) await dismissSupportEmailIntent(supportClient, conversationId, eventType, data.metadata, 'email_preference_disabled');
+    return;
+  }
+  if (!shouldSendEmail && supportMode === 'off') return;
 
   if (SUPPORT_STAFF_BCC_EMAIL_EVENTS.has(eventType)) {
     const recipients = new Map<string, { email: string; userId?: number | null }>();
@@ -27690,6 +27731,26 @@ export async function notifyStaffByEvent(
     }
 
     const recipientList = [...recipients.values()];
+    if (supportMode !== 'off' && supportClient && isSupportEvent) {
+      try {
+        const payload = await buildStaffAlertBccPayload({ to: SUPPORT_STAFF_ALERT_TO, bcc: recipientList,
+          eventType, titleEn: data.titleEn, contentEn: data.contentEn || data.titleEn,
+          contentHtmlEn: data.emailContentHtmlEn, actionLabelEn: data.emailActionLabelEn,
+          actionUrl: actionUrl || '', providerBatchKey: '' });
+        const { supportProviderConfiguration, runSupportStaffEmailJobs } = await import('./services/support-staff-email-runtime.service');
+        const queued = await queueSupportStaffEmail(supportClient, { conversationId, eventType: eventType as 'new_support_message' | 'human_escalation',
+          sourceMessageId: Number(data.metadata?.sourceMessageId) || undefined,
+          eventKey: typeof data.metadata?.supportEmailEventKey === 'string' ? data.metadata.supportEmailEventKey : undefined,
+          to: SUPPORT_STAFF_ALERT_TO, recipients: recipientList, ...payload, providerConfig: supportProviderConfiguration() });
+        if (supportMode !== 'shadow' && queued.alertKey && ['queued','promoted_pending'].includes(queued.outcome) && data.defer) {
+          data.defer(runSupportStaffEmailJobs({ limit: 1, alertKey: queued.alertKey }).catch(() => {
+            logger.error('[SUPPORT_EMAIL] Immediate staff alert delivery pending scheduled recovery', { conversationId });
+          }));
+        }
+      } catch { logger.error('[SUPPORT_EMAIL] Staff notification intent pending recovery', { conversationId }); }
+      if (supportMode !== 'shadow') return;
+    }
+    if (!shouldSendEmail) return;
     const chunks = recipientList.length ? chunkValues(recipientList, STAFF_BCC_BATCH_SIZE) : [[]];
     for (let index = 0; index < chunks.length; index += 1) {
       await sendStaffAlertBccEmail({

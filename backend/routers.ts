@@ -5977,7 +5977,8 @@ export const appRouter = router({
             contentAr: 'طالب طلب التحدث مع موظف دعم داخل المحادثة.',
             actionUrl: `/admin/support?conversationId=${conv.id}`,
             coalesceKey: `support_conversation:${conv.id}`,
-            metadata: { userId: ctx.user.id, conversationId: conv.id },
+            metadata: { userId: ctx.user.id, conversationId: conv.id, sourceMessageId: msg.id },
+            defer: ctx.defer,
           });
           humanEscalationNotified = true;
         }
@@ -6060,7 +6061,8 @@ export const appRouter = router({
                 contentAr: `طلب المساعد الذكي مراجعة بشرية (${aiDecision.escalationReason}).`,
                 actionUrl: `/admin/support?conversationId=${conv.id}`,
                 coalesceKey: `support_conversation:${conv.id}`,
-                metadata: { userId: ctx.user.id, conversationId: conv.id },
+                metadata: { userId: ctx.user.id, conversationId: conv.id, sourceMessageId: msg.id },
+                defer: ctx.defer,
               });
               humanEscalationNotified = true;
             } else {
@@ -6096,10 +6098,15 @@ export const appRouter = router({
             contentAr: supportEmailContent,
             actionUrl: supportActionUrl,
             coalesceKey: `support_conversation:${conv.id}`,
-            metadata: { userId: ctx.user.id, conversationId: conv.id },
+            metadata: { userId: ctx.user.id, conversationId: conv.id, sourceMessageId: msg.id },
+            defer: ctx.defer,
           });
         }
 
+        // An eligible staff event stays recoverable if queue persistence failed.
+        // Completed AI-only routing and a separately durable escalation can close
+        // the ordinary evaluation marker without hiding an unsent staff alert.
+        if (!shouldNotifyStaffOfNewMessage || humanEscalationNotified) await db.finishSupportStaffEmailRouting(conv.id, msg.id);
         return msg;
       }),
 
@@ -6112,7 +6119,7 @@ export const appRouter = router({
     requestHuman: protectedProcedure.mutation(async ({ ctx }) => {
       if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
       const conv = await db.getOrCreateSupportConversation(ctx.user.id);
-      await db.setNeedsHuman(conv.id, true);
+      await db.setNeedsHuman(conv.id, true, true);
       // Add a system-style bot message so admin sees the escalation
       await db.createSupportMessage({
         conversationId: conv.id,
@@ -6130,6 +6137,7 @@ export const appRouter = router({
         actionUrl: `/admin/support?conversationId=${conv.id}`,
         coalesceKey: `support_conversation:${conv.id}`,
         metadata: { userId: ctx.user.id, conversationId: conv.id },
+        defer: ctx.defer,
       });
 
       return { success: true };
@@ -14292,11 +14300,12 @@ ${qaText}`;
         });
       }),
     outboxHealth: adminProcedure.query(async () => {
-      const [health, bulkDeliveryControl] = await Promise.all([
+      const [health, bulkDeliveryControl, supportStaff] = await Promise.all([
         db.getEmailOutboxHealth(5),
         db.getEmailBulkDeliveryControl(),
+        db.getSupportStaffEmailHealth(),
       ]);
-      return { ...health, bulkDeliveryControl };
+      return { ...health, bulkDeliveryControl, supportStaff };
     }),
     setBulkDeliveryPaused: adminProcedure
       .input(z.object({ paused: z.boolean() }))
