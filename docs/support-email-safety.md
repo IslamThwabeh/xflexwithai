@@ -1,8 +1,10 @@
 # Staff support email safety
 
-This release candidate groups ordinary staff support alerts by conversation activity session. Every support message and dashboard task remains available. Student reply digests, login codes, payments, key delivery, activation and recommendation delivery retain their existing behavior.
+This feature groups ordinary staff support alerts by conversation activity session. Every support message and dashboard task remains available. Student reply digests, login codes, payments, key delivery, activation and recommendation delivery retain their existing behavior.
 
-The implementation is local and defaults to off. Migration 144 has not been applied to production. Following the owner's scope change, application-only protection can be enabled without Zoho account verification. No rollout or provider verification is implied by local tests.
+Deployed on November 28, 2026 after the owner approved the release and migrations. Migration 144 is applied. Application-only protection is active for a pilot of five recent open conversations, after a non-suppressing observation stage; other conversations retain the existing behavior. `all_conversations=0` and `provider_verified=0`. New installations still default to off. Account billing and provider-assisted retries are outside this release.
+
+The initial observation interval had no incoming pilot activity. Technical deployment checks passed, but real notification coverage, latency and savings remain unmeasured. The pilot is not approval for broader activation.
 
 ## Notification policy
 
@@ -53,17 +55,18 @@ Review provider evidence before any resend of an uncertain request. Never reset 
 
 Stop expansion for a missed initial alert, an incorrectly suppressed genuine escalation, lost message, recipient exposure, delayed legitimate notification or growing unresolved queue. Revert grouping through the compatible rollback mode and retain all business data and delivery history. Storage and D1 write overhead must also be observed: email savings do not imply lower database costs.
 
-## Verification and remaining release gates
+## Verification and rollout gates
 
 Local verification uses real transactional SQLite/local D1 fixtures, mocked providers and intercepted synthetic browser traffic. Coverage includes concurrent messages and claimers, exact session boundaries, manual handoffs, promotion versus in-flight dispatches, multiple BCC batches, partial failure, crashes, uncertain acceptance, immutable retries, role/preference changes, suppressions, observation privacy, cutover, rollback and authenticated webhook reconciliation. Student reply and adjacent notification regressions remain required checks.
 
-Before production activation, retain these separate gates:
+Completed release checks and remaining operational gates:
 
-1. Review the final tested patch and additive migration; capture an approved fresh recovery baseline.
-2. Agree the operational policy/cohort and retain application-only delivery (`provider_verified=0`).
-3. Deploy observation mode only if separately authorized; inspect normal traffic without suppressing email.
-4. Enable the agreed staff cohort, then compare complete UTC-day coverage, first-alert latency, unresolved work and recipient volume. Reduced email count alone is not a pass.
-5. Expand only after those checks. Student session suppression and broader notification changes are separate later phases.
+1. Completed: reviewed the tested patch and additive migration, captured fresh deployment metadata and D1 recovery bookmarks, committed and pushed the implementation.
+2. Completed: applied only migration 144, verified its six tables, six indexes, eight triggers and unique ledger entry. The feature remained off through deployment; no historical message was backfilled.
+3. Completed: deployed Worker then Pages, preserved all 31 binding descriptors and four schedules, and passed 18 Worker-stage plus 60 final health, authorization, privacy and exact-asset checks. Two live EXPLAIN claim plans use the intended indexes without reading business rows or writing data.
+4. Limited pilot active: five recent open conversations, selected with bounded indexed reads and valid UTC activity. Observation produced no source events or dispatches before cutover. No test email, queue replay or forced queue drain was used. Normal scheduled delivery continues.
+5. Pending before expansion: inspect naturally arriving first alerts, coalesced messages, genuine escalations, applicable follow-ups and uncertain submissions. Compare complete UTC-day coverage, first-alert latency, unresolved work, recipient volume and database/storage overhead. Reduced email count alone is not a pass. No savings percentage is established.
+6. Student session suppression and broader notification changes are separate later phases. An authenticated production admin UI journey and physical-device checks remain unverified; no signed-in browser session was available for the release check.
 
 The pre-change investigation's 6,240 burst-recipient rows are a review population, not promised savings. Production observation, physical-device checks and actual account billing reconciliation are not established by local verification.
 
@@ -76,4 +79,4 @@ The pre-change investigation's 6,240 burst-recipient rows are a review populatio
 - The exact queue claim SQL was profiled against 5,000 synthetic terminal dispatches. Each candidate state uses an indexed limit-one probe, immediate delivery uses the alert-specific index, and recovery/overdue/correlation paths use their respective indexes. The small final ordering operation covers at most two candidates.
 - The fixture measured six additional logical row changes for a first eligible message plus queue creation and four for a coalesced eligible message. These exclude the original message write, dashboard writes, index amplification and real D1 billing; observe production storage and write headroom before expansion.
 
-Private local evidence is under `output/email-credit-investigation-2026-11-28/`; browser artifacts are under `output/playwright/support-email-safety/`. No commit, push, deployment, production migration, real email, queue drain or customer/provider action was performed for verification.
+The local checkpoint above preceded the production release and used no real email or production mutation. Private evidence is under `output/email-credit-investigation-2026-11-28/`; browser artifacts are under `output/playwright/support-email-safety/`. Release metadata, migration verification, read-only operational checks and pilot control evidence are preserved privately under `output/support-email-release-2026-11-28/`. Do not redeploy a pre-ledger worker after activation; use the compatible rollback mode and preserve additive schema, messages and delivery history.
