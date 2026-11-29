@@ -125,6 +125,18 @@ export function useIdleTimeout({
     }, remainingMs);
   }, [readSharedActivityAt, timeoutMs, warningMs]);
 
+  // Called by trusted input or verified advancing student playback, never polling.
+  const recordActivity = useCallback(() => {
+    if (!enabled) return;
+    const now = Date.now();
+    resetTimer(now);
+    if (activityStorageKey && now - lastBroadcastAtRef.current >= 1_000) {
+      lastBroadcastAtRef.current = now;
+      try { window.localStorage.setItem(activityStorageKey, String(now)); } catch { /* restricted storage */ }
+    }
+    onActivityRef.current?.();
+  }, [activityStorageKey, enabled, resetTimer]);
+
   useEffect(() => {
     if (!enabled) {
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -154,17 +166,7 @@ export function useIdleTimeout({
 
     const handleActivity = (event?: Event) => {
       if (event && "isTrusted" in event && !event.isTrusted) return;
-      const now = Date.now();
-      resetTimer(now);
-      if (activityStorageKey && now - lastBroadcastAtRef.current >= 1_000) {
-        lastBroadcastAtRef.current = now;
-        try {
-          window.localStorage.setItem(activityStorageKey, String(now));
-        } catch {
-          // Storage may be unavailable in private/restricted browser modes.
-        }
-      }
-      onActivityRef.current?.();
+      recordActivity();
     };
 
     const handleSharedActivity = (event: StorageEvent) => {
@@ -200,5 +202,6 @@ export function useIdleTimeout({
       window.removeEventListener("storage", handleSharedActivity);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [activityStorageKey, consumeFreshLoginActivityAt, enabled, readSharedActivityAt, resetTimer, timeoutMs]);
+  }, [activityStorageKey, consumeFreshLoginActivityAt, enabled, readSharedActivityAt, recordActivity, resetTimer, timeoutMs]);
+  return recordActivity;
 }

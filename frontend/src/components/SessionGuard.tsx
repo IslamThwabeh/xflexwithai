@@ -1,7 +1,9 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { useIdleTimeout } from "@/hooks/useIdleTimeout";
+import { useStudentPlaybackActivity } from "@/hooks/useStudentPlaybackActivity";
+import { reportPlaybackDiagnostic, setPlaybackDiagnosticUser } from "@/lib/playbackDiagnostics";
 import {
   IDLE_TIMEOUT_USER_MS,
   IDLE_TIMEOUT_STAFF_MS,
@@ -29,6 +31,13 @@ export default function SessionGuard() {
 
   const isAdmin = Boolean(adminCheck?.isAdmin);
   const isStaff = Boolean(adminCheck?.isStaff);
+  const studentPlaybackEnabled = isAuthenticated && user != null && user.id > 0
+    && user.isStaff === false && adminCheck != null && !isAdmin && !isStaff;
+  useEffect(() => {
+    setPlaybackDiagnosticUser(studentPlaybackEnabled ? user.id : null,
+      isAuthenticated && adminCheck != null && (isAdmin || isStaff || user?.isStaff === true));
+    return () => setPlaybackDiagnosticUser(null);
+  }, [studentPlaybackEnabled, user?.id, isAuthenticated, isAdmin, isStaff]);
   const interactionMutation = trpc.auth.interaction.useMutation();
   const lastHeartbeatAttemptAtRef = useRef(0);
   const lastHeartbeatSucceededAtRef = useRef(0);
@@ -39,6 +48,7 @@ export default function SessionGuard() {
       : IDLE_TIMEOUT_USER_MS;
 
   const handleIdle = useCallback(async () => {
+    if (studentPlaybackEnabled) reportPlaybackDiagnostic('idle_logout');
     try {
       await logout();
     } catch {
@@ -47,7 +57,7 @@ export default function SessionGuard() {
     // Navigate to the appropriate auth page with a reason query param
     const dest = isAdmin ? "/admin?reason=idle" : "/auth?reason=idle";
     window.location.href = dest;
-  }, [logout, isAdmin]);
+  }, [logout, isAdmin, studentPlaybackEnabled]);
 
   const handleActivity = useCallback(() => {
     const now = Date.now();
@@ -88,7 +98,7 @@ export default function SessionGuard() {
     );
   }, [isAdmin, isStaff]);
 
-  useIdleTimeout({
+  const recordActivity = useIdleTimeout({
     timeoutMs,
     onIdle: handleIdle,
     warningMs: SESSION_IDLE_WARNING_MS,
@@ -97,6 +107,7 @@ export default function SessionGuard() {
     enabled: isAuthenticated,
     activityStorageKey: user?.id ? `xflex:session-activity:${user.id}` : undefined,
   });
+  useStudentPlaybackActivity(studentPlaybackEnabled, recordActivity);
 
   // This component renders nothing
   return null;

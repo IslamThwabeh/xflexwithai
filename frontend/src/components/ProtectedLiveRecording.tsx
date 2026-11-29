@@ -20,6 +20,9 @@ export default function ProtectedLiveRecording({ recordingId, className, preload
     <video
       className={className}
       controls
+      playsInline
+      data-student-playback-kind="recording"
+      data-student-playback-id={recordingId}
       controlsList="nodownload"
       preload={preload}
       src={playback.data.streamPath}

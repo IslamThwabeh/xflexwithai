@@ -31,6 +31,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { toast } from "sonner";
 import ClientLayout from "@/components/ClientLayout";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { reportPlaybackDiagnostic } from '@/lib/playbackDiagnostics';
 
 type EpisodeQuizAnswer = {
   questionId: number;
@@ -118,7 +119,9 @@ export default function CourseWatch() {
     { enabled: isAuthenticated }
   );
 
-  const updateEpisodeProgressMutation = trpc.episodeProgress.updateProgress.useMutation();
+  const updateEpisodeProgressMutation = trpc.episodeProgress.updateProgress.useMutation({
+    onError: () => reportPlaybackDiagnostic('progress_save_failed', videoRef.current ?? undefined),
+  });
 
   const [selectedEpisode, setSelectedEpisode] = useState<any>(null);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
@@ -134,6 +137,7 @@ export default function CourseWatch() {
   const [confirmQuizBypass, setConfirmQuizBypass] = useState(false);
   const lastSyncedSecondRef = useRef<number>(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoFailed, setVideoFailed] = useState(false);
   const autoCompletedEpisodeIdsRef = useRef<Set<number>>(new Set());
   const [liveWatchedSeconds, setLiveWatchedSeconds] = useState(0);
 
@@ -226,6 +230,7 @@ export default function CourseWatch() {
     setQuizResult(null);
     lastSyncedSecondRef.current = 0;
     setLiveWatchedSeconds(0);
+    setVideoFailed(false);
   }, [selectedEpisode?.id]);
 
   const selectedEpisodeProgress = useMemo(() => {
@@ -622,7 +627,7 @@ export default function CourseWatch() {
       <div className="container mx-auto px-4 py-8">
         <div className="grid lg:grid-cols-3 gap-8">
           {/* Main Content - Video Player */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="min-w-0 lg:col-span-2 space-y-6">
             {/* Video Player */}
             <Card>
               <CardContent className="p-0">
@@ -631,18 +636,23 @@ export default function CourseWatch() {
                     {selectedEpisode.videoUrl.includes('youtube.com') || selectedEpisode.videoUrl.includes('youtu.be') ? (
                       <iframe
                         src={selectedEpisode.videoUrl.replace('watch?v=', 'embed/')}
-                        className="w-full h-full"
+                        className="w-full h-full max-w-full"
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen
                       />
                     ) : (
                       <video
                         ref={videoRef}
+                        data-student-playback-kind="course"
+                        data-student-playback-id={selectedEpisode.id}
                         src={selectedEpisode.videoUrl}
                         controls
                         controlsList="nodownload"
                         onContextMenu={(e) => e.preventDefault()}
-                        className="w-full h-full"
+                        className="w-full h-full max-w-full"
+                        playsInline
+                        preload="metadata"
+                        onError={() => setVideoFailed(true)}
                         onTimeUpdate={(event) => handleVideoProgress(event.currentTarget.currentTime)}
                         onPause={(event) => syncEpisodeProgress(event.currentTarget.currentTime, true)}
                         onEnded={(event) => {
@@ -656,6 +666,16 @@ export default function CourseWatch() {
                 ) : (
                   <div className="aspect-video bg-gradient-to-br from-emerald-500 to-amber-500 flex items-center justify-center">
                     <Play className="h-24 w-24 text-white opacity-50" />
+                  </div>
+                )}
+                {videoFailed && (
+                  <div role="alert" className="space-y-2 p-4 text-sm">
+                    <p>{language === 'ar'
+                      ? 'تعذر تشغيل الفيديو. جرّب إعادة التحميل. إذا تكررت المشكلة، أرسل للدعم اسم الدرس ووقت حدوثها ونوع جهازك والمتصفح.'
+                      : 'The video could not play. Try reloading it. If this happens again, send support the lesson name, time, device and browser.'}</p>
+                    <Button variant="outline" onClick={() => { setVideoFailed(false); videoRef.current?.load(); }}>
+                      {language === 'ar' ? 'إعادة تحميل الفيديو' : 'Reload video'}
+                    </Button>
                   </div>
                 )}
               </CardContent>
@@ -680,7 +700,7 @@ export default function CourseWatch() {
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <Button
                     onClick={handleMarkCompleteClick}
                     disabled={markCompleteMutation.isPending}
@@ -866,7 +886,7 @@ export default function CourseWatch() {
           </div>
 
           {/* Sidebar - Episode List */}
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <Card>
               <CardHeader>
                 <CardTitle>{t('course.courseProgress')}</CardTitle>
