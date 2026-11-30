@@ -5,6 +5,7 @@ vi.mock('../backend/db', async () => {
   return {
     ...actual,
     getAdminByEmail: vi.fn(),
+    getDb: vi.fn(),
     isFinanceOwnerAdmin: vi.fn(),
     hasAnyRole: vi.fn(),
     getOrderById: vi.fn(),
@@ -40,6 +41,10 @@ vi.mock('../backend/db', async () => {
 vi.mock('../backend/services/order-key-delivery.service', () => ({
   queueOrderKeyDelivery: vi.fn(), getOrderKeyDeliveryDetails: vi.fn(), getOrderKeyDeliveryBlockReason: vi.fn(),
 }));
+vi.mock('../backend/services/order-approval-review.service', async()=>({
+ ...await vi.importActual<typeof import('../backend/services/order-approval-review.service')>('../backend/services/order-approval-review.service'),
+ readOrderApprovalReview:vi.fn(async()=>({review:{version:'a'.repeat(64),blocked:[],warnings:[],hasMore:false},expression:'1',snapshot:'1'})),
+}));
 vi.mock('../backend/services/order-key-dispatch.service', () => ({ dispatchOrderKey: vi.fn() }));
 vi.mock('../backend/services/email-outbox.service', async () => ({
   ...await vi.importActual<typeof import('../backend/services/email-outbox.service')>('../backend/services/email-outbox.service'),
@@ -68,7 +73,7 @@ const user = {
 };
 
 function createCaller(currentUser = user) {
-  return appRouter.createCaller({
+  const caller=appRouter.createCaller({
     req: {
       headers: {
         'cf-connecting-ip': '203.0.113.10',
@@ -81,11 +86,14 @@ function createCaller(currentUser = user) {
     setCookie: () => {},
     clearCookie: () => {},
   } as any);
+  return new Proxy(caller,{get:(target,key)=>key==='orders'?new Proxy(caller.orders,{get:(orders,method)=>method==='adminUpdateStatus'?
+    (input:Parameters<typeof caller.orders.adminUpdateStatus>[0])=>caller.orders.adminUpdateStatus({approvalReview:{version:'a'.repeat(64),acknowledged:false,comment:''},...input}):Reflect.get(orders,method)}):Reflect.get(target,key)});
 }
 
 describe('package activation routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(db.getDb).mockResolvedValue({$client:{prepare:()=>({bind:()=>({first:async()=>null})})}} as any);
     vi.mocked(db.getAdminByEmail).mockResolvedValue({ id: 1, email: user.email, name: 'Owner Admin' } as any);
     vi.mocked(db.isFinanceOwnerAdmin).mockResolvedValue(true);
     vi.mocked(db.getUnusedMatchingPackageKey).mockResolvedValue(undefined);

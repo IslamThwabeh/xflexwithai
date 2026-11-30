@@ -17874,6 +17874,7 @@ export type ConfirmOrderPaymentInput = {
   paymentReference?: string | null;
   rationale: string;
   baseAmountIlsMinor: number;
+  approvalGuard?: { sql: string; params: (string | number | null)[] };
 };
 
 /**
@@ -17967,7 +17968,7 @@ export async function confirmOrderPayment(input: ConfirmOrderPaymentInput, datab
   };
 
   try {
-    await db.batch([
+    const paymentStatements = [
       db.update(orders).set({
         status: 'completed',
         paymentReference: paymentReference ?? undefined,
@@ -17980,7 +17981,12 @@ export async function confirmOrderPayment(input: ConfirmOrderPaymentInput, datab
       )),
       db.insert(orderPaymentConfirmations).values(confirmationValues),
       db.insert(financialLedgerEntries).values(ledgerValues),
-    ]);
+    ];
+    if (input.approvalGuard) {
+      const client = db.$client as D1Database;
+      await client.batch([client.prepare(input.approvalGuard.sql).bind(...input.approvalGuard.params),
+        ...paymentStatements.map(statement => { const built=statement.toSQL(); return client.prepare(built.sql).bind(...built.params); })]);
+    } else await db.batch(paymentStatements);
   } catch (error) {
     // A retried request can race after a successful batch. The immutable
     // unique confirmation is the idempotency key; never create a second entry.
@@ -17989,6 +17995,7 @@ export async function confirmOrderPayment(input: ConfirmOrderPaymentInput, datab
     if (errorChainMatches(error, 'financial_period_locked')) {
       throw new Error('This financial period is locked. Use an open payment date or the owner correction workflow.');
     }
+    if (input.approvalGuard) throw new Error('The approval review changed or could not be verified. Refresh the order review before confirming payment.');
     throw error;
   }
 

@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 const cashWorkflows = new Set([
   "orders.adminUpdateStatus",
+  "orders.cancelPaid",
   "tradeCopier.adminConfirmPayment",
   "financialControls.reviewAdjustment",
   "financialControls.reverseEntry",

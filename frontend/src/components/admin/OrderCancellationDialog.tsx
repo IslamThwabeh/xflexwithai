@@ -58,7 +58,7 @@ export default function OrderCancellationDialog({
   const review =
     !query.error && query.data?.orderId === order.id ? query.data : undefined;
   const utils = trpc.useUtils();
-  const cancel = trpc.orders.adminUpdateStatus.useMutation({
+  const cancel = trpc.orders.cancelUnpaid.useMutation({
     onSuccess: () => {
       void utils.orders.adminList.invalidate();
       void utils.orders.adminPage.invalidate();
@@ -93,14 +93,11 @@ export default function OrderCancellationDialog({
       return;
     cancel.mutate({
       orderId: order.id,
-      status: "cancelled",
       reason: reason.trim(),
-      cancellationReview: {
-        confirmed: true,
-        version: {
+      confirmed: true,
+      version: {
           ...review.version,
           status: review.version.status as "pending" | "awaiting_confirmation",
-        },
       },
     });
   };

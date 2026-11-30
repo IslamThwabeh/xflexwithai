@@ -36,6 +36,9 @@ import DashboardLayout from "@/components/DashboardLayout";
 import OrderKeyDeliveryPanel from "@/components/OrderKeyDeliveryPanel";
 import OrderRelatedHistory from "@/components/admin/OrderRelatedHistory";
 import OrderCancellationDialog from "@/components/admin/OrderCancellationDialog";
+import PaidOrderCancellationDialog from "@/components/admin/PaidOrderCancellationDialog";
+import OrderApprovalReviewPanel from "@/components/admin/OrderApprovalReviewPanel";
+import OrderCancellationRequests from "@/components/admin/OrderCancellationRequests";
 import OrderStatusHistory from "@/components/admin/OrderStatusHistory";
 import OrderPriceBreakdown from "@/components/OrderPriceBreakdown";
 import { DataTablePagination } from "@/components/DataTable";
@@ -148,8 +151,18 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
   const [proofError, setProofError] = useState("");
   const [recipientOrder, setRecipientOrder] = useState<any | null>(null);
   const [cancellationOrder, setCancellationOrder] = useState<any | null>(null);
+  const [paidCancellationOrder, setPaidCancellationOrder] = useState<
+    number | null
+  >(null);
+  const [approvalReview, setApprovalReview] = useState<{
+    version: string;
+    acknowledged: boolean;
+    comment: string;
+  } | null>(null);
+  useEffect(() => setApprovalReview(null), [issueOrder?.id]);
   useEffect(() => {
     setCancellationOrder(null);
+    setPaidCancellationOrder(null);
   }, [routeSearch]);
   const [correctedIsGift, setCorrectedIsGift] = useState(false);
   const [correctedGiftEmail, setCorrectedGiftEmail] = useState("");
@@ -249,6 +262,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
       setRecipientOrder(null);
       setRetireOrder(null);
       setCancellationOrder(null);
+      setPaidCancellationOrder(null);
       setKeyConfigurations({});
       setFinancialPayment({ paidAt: "", baseAmountIls: "", rationale: "" });
     }
@@ -604,11 +618,13 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
       );
       return;
     }
+    if (!isRetry && !approvalReview) return;
     await updateMutation
       .mutateAsync({
         orderId: issueOrder.id,
         status: "completed",
         keyConfigurations: configurations,
+        approvalReview: isRetry ? undefined : approvalReview!,
         financialPayment: isRetry
           ? undefined
           : {
@@ -658,6 +674,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
           </div>
         </div>
 
+        <OrderCancellationRequests key={authoritySignature} />
         <form
           onSubmit={event => {
             event.preventDefault();
@@ -710,8 +727,8 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
         {!canManageOperationalOrders && !canConfirmPayment && (
           <p className="mb-4 text-sm text-slate-600">
             {language === "ar"
-              ? "عرض الطلبات للدعم فقط. تأكيد الدفع وإصدار المفاتيح يتطلب الصلاحيات المختصة."
-              : "Support has read-only order access. Payment approval and key issuance require the appropriate permissions."}
+              ? "يمكن للدعم إلغاء طلب غير مدفوع مؤهل أو طلب مراجعة إلغاء مدفوع مع تعليق. تأكيد الدفع وإصدار المفاتيح يتطلب الصلاحيات المختصة."
+              : "Support can cancel an eligible unpaid request or request paid cancellation with a comment. Payment approval and key issuance require the appropriate permissions."}
           </p>
         )}
 
@@ -1239,6 +1256,22 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                           />
                         )}
                       <div className="flex flex-wrap gap-2">
+                        {!isCopierOrder &&
+                          ["paid", "completed"].includes(order.status) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setPaidCancellationOrder(order.id)}
+                            >
+                              {adminCheck?.isAdmin
+                                ? language === "ar"
+                                  ? "إلغاء / استبدال الطلب"
+                                  : "Cancel / replace order"
+                                : language === "ar"
+                                  ? "طلب إلغاء"
+                                  : "Request cancellation"}
+                            </Button>
+                          )}
                         {financeAuthority?.isFinanceOwner &&
                           order.status === "completed" &&
                           order.packageItems?.some(
@@ -1293,6 +1326,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                                 </Button>
                               )}
                             {(canManageOperationalOrders ||
+                              staffRoles.includes("support") ||
                               (canConfirmPayment &&
                                 !!order.paymentProofUrl)) && (
                               <Button
@@ -1324,6 +1358,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                                 </Button>
                               )}
                             {(canManageOperationalOrders ||
+                              staffRoles.includes("support") ||
                               (canConfirmPayment &&
                                 !!order.paymentProofUrl)) && (
                               <Button
@@ -1384,6 +1419,20 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
             onCancelled={() => {
               setCancellationOrder(null);
               void refreshOrders();
+            }}
+          />
+        )}
+        {paidCancellationOrder && (
+          <PaidOrderCancellationDialog
+            key={paidCancellationOrder}
+            orderId={paidCancellationOrder}
+            isAdmin={adminCheck?.isAdmin === true}
+            onClose={() => setPaidCancellationOrder(null)}
+            onApplied={linkedOrderId => {
+              setPaidCancellationOrder(null);
+              void refreshOrders();
+              if (linkedOrderId)
+                setLocation(`/admin/orders?orderId=${linkedOrderId}`);
             }}
           />
         )}
@@ -1947,6 +1996,13 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                   )}
                 </p>
               )}
+              {issueOrder && !retryIssuance && (
+                <OrderApprovalReviewPanel
+                  key={issueOrder.id}
+                  orderId={issueOrder.id}
+                  onChange={setApprovalReview}
+                />
+              )}
             </div>
             <DialogFooter className="shrink-0 border-t bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
               <Button
@@ -1969,6 +2025,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                 className="h-auto min-h-11 whitespace-normal text-center"
                 disabled={
                   approvalBusy ||
+                  (!retryIssuance && !approvalReview) ||
                   !!proofError ||
                   !(issueOrder?.packageItems ?? []).length
                 }

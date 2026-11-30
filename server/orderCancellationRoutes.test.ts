@@ -77,9 +77,7 @@ describe("order cancellation route boundaries", () => {
       ],
     });
     expect(JSON.stringify(result)).not.toContain("ip_address");
-    await expect(
-      caller().orders.adminCancellationReview({ orderId: 42 })
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await caller().orders.adminCancellationReview({ orderId: 42 })).toMatchObject({canCancel:false});
   });
 
   it("denies a different history viewer before touching financial/order storage", async () => {
@@ -124,7 +122,6 @@ describe("order cancellation route boundaries", () => {
 
   it.each([
     { roles: null },
-    { roles: ["support"] },
     { roles: ["client_lookup"] },
     { roles: [] },
   ])(
@@ -156,6 +153,12 @@ describe("order cancellation route boundaries", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(await history()).toEqual([]);
     expect(db.updateOrderStatus).not.toHaveBeenCalled();
+  });
+  it('lets Support cancel an eligible unpaid request with a comment without broad status powers',async()=>{
+    roles=['support'];const request=await payload();
+    await expect(caller().orders.adminUpdateStatus(request)).rejects.toMatchObject({code:'FORBIDDEN'});
+    await expect(caller().orders.cancelUnpaid({orderId:42,reason:request.reason,confirmed:true,version:request.cancellationReview.version})).resolves.toBeDefined();
+    expect((await history())[0]).toMatchObject({actor_type:'staff',actor_id:20,new_status:'cancelled'});
   });
 
   it("records an operational reviewer once without financial, delivery or entitlement side effects", async () => {

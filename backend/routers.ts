@@ -56,6 +56,8 @@ import { protectRecommendationAuthors } from "./services/recommendation-privacy.
 import { parseDraftWithDiagnostics, recordParserSubmission, listParserDiagnostics } from "./services/recommendation-parser-diagnostics.service";
 import { retireReplacedLiveOrder, getRenewalCreditBalances, findRetiredOrder } from "./services/live-order-retirement.service";
 import { cancelReviewedUnpaidOrder, readOrderCancellationReview, readOrderStatusHistory, OrderCancellationError } from './services/order-cancellation.service';
+import { OrderReviewError, readOrderApprovalReview, approvalReviewGuard, type ReviewStatement } from './services/order-approval-review.service';
+import { readPaidCancellation, applyPaidCancellation, requestPaidCancellation } from './services/paid-order-cancellation.service';
 import { CheckoutIntentError } from './services/checkout-intent.service';
 import { hashCheckoutRequest, defaultCheckoutIntentKey, isCheckoutIntentKey, type CheckoutFlow, type CheckoutIntentPayload } from '../shared/checkoutIntent';
 import { getCheckoutInvoiceAmounts } from '../shared/checkoutPricing';
@@ -1208,6 +1210,17 @@ async function financialReviewOperation<T>(operation: () => Promise<T>): Promise
     throw error;
   }
 }
+async function orderReviewOperation<T>(operation: () => Promise<T>): Promise<T> {
+  try { return await operation(); }
+  catch (error) {
+    if (error instanceof OrderReviewError || error instanceof OrderCancellationError) throw new TRPCError({code:error.code,message:error.message});
+    logger.warn('[ORDER_REVIEW] Operation unavailable', {code:'review_unavailable'});
+    throw new TRPCError({code:'CONFLICT',message:'Order review could not be completed. Refresh and retry.'});
+  }
+}
+const paidCancellationFields = z.object({orderId:z.number().int().positive(),linkedOrderId:z.number().int().positive(),
+  mode:z.enum(['duplicate','transfer']),actualPaidMinor:z.number().int().min(0).max(1_000_000_000),
+  effectiveDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),paidAt:z.string().datetime().optional(),comment:z.string().trim().min(5).max(1000)}).strict();
 
 async function checkoutOperation<T>(operation: () => Promise<T>): Promise<T> {
   try {
@@ -8090,6 +8103,45 @@ export const appRouter = router({
   // ORDERS
   // =============================================
   orders: router({
+    approvalReview: adminOrRoleProcedure(['key_manager','finance_manager','support'])
+      .input(z.object({orderId:z.number().int().positive()}).strict())
+      .query(async({input})=>orderReviewOperation(async()=>{
+        const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+        return (await readOrderApprovalReview(client,input.orderId)).review;
+      })),
+    paidCancellationReview: adminProcedure.input(paidCancellationFields)
+      .query(async({ctx,input})=>orderReviewOperation(async()=>{
+        const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+        return (await readPaidCancellation(client,input,{adminId:ctx.admin.id,financeOwner:await db.isFinanceOwnerAdmin(ctx.admin.id)})).review;
+      })),
+    cancelPaid: adminProcedure.input(paidCancellationFields.extend({version:z.string().regex(/^[a-f0-9]{64}$/),
+      confirmed:z.literal(true),lockedPeriodConfirmed:z.boolean().optional()}).strict())
+      .mutation(async({ctx,input})=>orderReviewOperation(async()=>{
+        const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+        return applyPaidCancellation(client,input,{adminId:ctx.admin.id,financeOwner:await db.isFinanceOwnerAdmin(ctx.admin.id)});
+      })),
+    requestCancellation: adminOrRoleProcedure(['support','key_manager','finance_manager'])
+      .input(z.object({orderId:z.number().int().positive(),comment:z.string().trim().min(5).max(1000)}).strict())
+      .mutation(async({ctx,input})=>orderReviewOperation(async()=>{
+        const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+        return requestPaidCancellation(client,input.orderId,input.comment,{type:ctx.admin?'admin':'staff',id:ctx.admin?.id??ctx.user.id});
+      })),
+    cancellationRequests: adminOrRoleProcedure(['support','key_manager','finance_manager'])
+      .input(z.object({beforeId:z.number().int().positive().optional()}).strict())
+      .query(async({input})=>orderReviewOperation(async()=>{
+        const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+        const rows=await client.prepare(`SELECT id,order_id,comment,created_at FROM order_cancellation_requests WHERE status='pending'
+          ${input.beforeId?'AND id<?':''} ORDER BY id DESC LIMIT 11`).bind(...(input.beforeId?[input.beforeId]:[])).all<{id:number;order_id:number;comment:string;created_at:string}>();
+        if(!rows.success)throw Error('Request list unavailable');
+        return {items:rows.results.slice(0,10),nextCursor:rows.results.length>10?rows.results[9].id:null};
+      })),
+    cancelUnpaid: adminOrRoleProcedure(['support','key_manager','finance_manager'])
+      .input(z.object({orderId:z.number().int().positive(),reason:z.string().trim().min(5).max(500),confirmed:z.literal(true),version:orderCancellationVersion}).strict())
+      .mutation(async({ctx,input})=>orderReviewOperation(async()=>{
+        const {client,authority}=await orderCancellationContext(ctx);
+        return cancelReviewedUnpaidOrder(client,{...input,authority:{...authority,operational:authority.operational||await db.hasAnyRole(ctx.user.id,['support'])},
+          actorType:ctx.admin?'admin':'staff',actorId:ctx.admin?.id??ctx.user.id});
+      })),
     // User: create order (checkout)
     create: protectedProcedure
       .input(z.object({
@@ -8541,11 +8593,11 @@ export const appRouter = router({
         }
       }),
 
-    adminCancellationReview: adminOrRoleProcedure(['key_manager', 'finance_manager'])
+    adminCancellationReview: adminOrRoleProcedure(['key_manager', 'finance_manager', 'support'])
       .input(z.object({ orderId: z.number().int().positive() }).strict())
       .query(async ({ ctx, input }) => {
         const { client, authority } = await orderCancellationContext(ctx);
-        try { return await readOrderCancellationReview(client, input.orderId, authority); }
+        try { return await readOrderCancellationReview(client, input.orderId, {...authority,operational:authority.operational||await db.hasAnyRole(ctx.user.id,['support'])}); }
         catch (error) {
           if (error instanceof OrderCancellationError) throw new TRPCError({ code: error.code, message: error.message });
           throw error;
@@ -8559,6 +8611,7 @@ export const appRouter = router({
         status: z.enum(['pending', 'awaiting_confirmation', 'paid', 'completed', 'cancelled', 'refunded']),
         paymentReference: z.string().optional(),
         reason: z.string().max(500).optional(),
+        approvalReview: z.object({version:z.string().regex(/^[a-f0-9]{64}$/),acknowledged:z.boolean(),comment:z.string().trim().max(1000)}).strict().optional(),
         cancellationReview: z.object({ confirmed: z.literal(true), version: orderCancellationVersion }).strict().optional(),
         financialPayment: z.object({
           paidAt: z.string().datetime(),
@@ -8602,6 +8655,7 @@ export const appRouter = router({
         let preserveExistingKeys = false;
         let keyDeliveryQueued: boolean | null = null;
         let keySupportDelivered: boolean | null = null;
+        let approvalGuard: ReviewStatement | undefined;
 
         // Financial confirmation is persisted before the email-bound
         // entitlement credential. Redemption remains operational only.
@@ -8687,6 +8741,18 @@ export const appRouter = router({
           } catch (error) {
             throw new TRPCError({ code: 'CONFLICT', message: error instanceof Error ? error.message : 'Renewal key review is required.' });
           }
+          if (!existingConfirmation) {
+            const client=(await db.getDb())?.$client;
+            if(!client)throw new TRPCError({code:'CONFLICT',message:'Approval review is unavailable.'});
+            const state=await orderReviewOperation(()=>readOrderApprovalReview(client,order.id));
+            if(!input.approvalReview||input.approvalReview.version!==state.review.version)
+              throw new TRPCError({code:'CONFLICT',message:'Refresh and review possible duplicate orders before confirming payment.'});
+            if(state.review.blocked.length)throw new TRPCError({code:'CONFLICT',message:state.review.blocked.join(' ')});
+            if((state.review.warnings.length||state.review.hasMore)&&(!input.approvalReview.acknowledged||input.approvalReview.comment.length<5))
+              throw new TRPCError({code:'BAD_REQUEST',message:'Review the related orders and explain why this is a separate valid purchase.'});
+            approvalGuard=approvalReviewGuard({orderId:order.id,actorType,actorId,version:state.review.version,
+              comment:input.approvalReview.comment||'No duplicate signals in reviewed snapshot'},state);
+          }
         } else if (!ctx.admin && !await db.hasAnyRole(ctx.user.id, ['key_manager'])) {
           // Finance managers can confirm cash without inheriting unrelated
           // cancellation, refund-status, or operational key-manager powers.
@@ -8705,6 +8771,7 @@ export const appRouter = router({
                   paymentReference: input.paymentReference,
                   rationale: input.financialPayment!.rationale,
                   baseAmountIlsMinor: input.financialPayment!.baseAmountIlsMinor,
+                  approvalGuard,
                 });
               }
               return await db.getOrderById(order.id);
