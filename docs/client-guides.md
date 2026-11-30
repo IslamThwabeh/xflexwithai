@@ -62,6 +62,56 @@ access to a paid feature. Existing LexAI/recommendation access gates are unchang
   changed during verification. Existing mobile navigation emits a Radix missing
   description warning; the new guide dialogs include titles and descriptions.
 
+## Additional onboarding guides — 2026-11-30
+
+- Published five additional guides: student workspace tour (6:25), package and
+  renewal review (0:23), Live Package order (1:00), payment proof/order follow-up
+  (0:36), and the activated Live workspace (0:53). The library now contains eleven
+  guides, with a new Packages and subscriptions category. Existing contextual
+  LexAI and Recommendations guides remain available.
+- Removed personal login/mailbox/OTP, activation-key/email, app-switcher contacts
+  and personal referral screens from the additional recordings. Original source
+  files remain unchanged. This is a workspace/Live walkthrough, not a publication
+  of the omitted personal activation-key demonstration.
+- Runtime source `7afd3557e4a53cc4a4724c6018870d1aff992fbe` is pushed and live at
+  `https://xflexacademy.com/guides`. The API Worker was deployed before Pages.
+  All existing bindings, schedules and configuration were preserved; no database
+  migration or customer business-record change was needed.
+- Validation passed: 42 existing guide-access/playback/session tests, TypeScript,
+  frontend/server/Worker builds, SEO/privacy checks, Worker dry run, and six
+  Arabic/English browser cases at 320/390/1440 pixels. The actual five prepared
+  videos played and sought in isolated Chromium with a synthetic signed-in
+  account. All five uploaded objects were downloaded and matched by SHA-256.
+  Twelve Worker-stage and 23 final live endpoint/asset/private-route checks passed.
+- Physical-device behavior and signed-in production playback remain unverified.
+  These checks do not establish resolution of a customer's device-specific
+  browser or home-screen shortcut exit.
+
+## Additional onboarding guides — 2026-11-30
+
+- Published five additional guides: student workspace tour (6:25), package and
+  renewal review (0:23), Live Package order (1:00), payment proof/order follow-up
+  (0:36), and the activated Live workspace (0:53). The library now contains eleven
+  guides, with a new Packages and subscriptions category. Existing contextual
+  LexAI and Recommendations guides remain available.
+- Removed personal login/mailbox/OTP, activation-key/email, app-switcher contacts
+  and personal referral screens from the additional recordings. Original source
+  files remain unchanged. This is a workspace/Live walkthrough, not a publication
+  of the omitted personal activation-key demonstration.
+- Runtime source `7afd3557e4a53cc4a4724c6018870d1aff992fbe` is pushed and live at
+  `https://xflexacademy.com/guides`. The API Worker was deployed before Pages.
+  All existing bindings, schedules and configuration were preserved; no database
+  migration or customer business-record change was needed.
+- Validation passed: 42 existing guide-access/playback/session tests, TypeScript,
+  frontend/server/Worker builds, SEO/privacy checks, Worker dry run, and six
+  Arabic/English browser cases at 320/390/1440 pixels. The actual five prepared
+  videos played and sought in isolated Chromium with a synthetic signed-in
+  account. All five uploaded objects were downloaded and matched by SHA-256.
+  Twelve Worker-stage and 23 final live endpoint/asset/private-route checks passed.
+- Physical-device behavior and signed-in production playback remain unverified.
+  These checks do not establish resolution of a customer's device-specific
+  browser or home-screen shortcut exit.
+
 ## Production release — 2026-11-07
 
 - Source `1ed53b8` is pushed to `origin/codex/live-package-phase-a`.
