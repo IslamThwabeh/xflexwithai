@@ -12,6 +12,7 @@ vi.mock('../backend/db', async () => {
 
 import { appRouter } from '../backend/routers';
 import * as db from '../backend/db';
+import {CURRENT_TERMS_VERSION} from '../shared/legal';
 
 const user = { id: 20, email: 'staff@example.com', name: 'Staff', isStaff: true } as any;
 const caller = () => appRouter.createCaller({ req: { headers: {}, method: 'POST', path: '/api/trpc/test' }, user, setCookie: () => {}, clearCookie: () => {} } as any);
@@ -56,8 +57,8 @@ describe('legacy migration and paid-renewal route controls', () => {
 
   it('creates a real renewal order while leaving revenue recognition to later payment confirmation', async () => {
     vi.mocked(db.createPaidRenewalOrder).mockResolvedValue({ order: { id: 55, transactionPurpose: 'renewal', status: 'pending' }, detail: {}, idempotent: false } as any);
-    const result = await caller().renewals.createOrder({ paymentMethod: 'bank_transfer', termsAcceptedAt: '2026-09-12T00:00:00.000Z', termsAcceptedVersion: 'v2' });
+    const result = await caller().renewals.createOrder({ paymentMethod: 'bank_transfer', termsAcceptedAt: '2026-09-12T00:00:00.000Z', termsAcceptedVersion: CURRENT_TERMS_VERSION });
     expect(result.order).toMatchObject({ transactionPurpose: 'renewal', status: 'pending' });
-    expect(db.createPaidRenewalOrder).toHaveBeenCalledWith(expect.objectContaining({ userId: 20, paymentMethod: 'bank_transfer', termsAcceptedVersion: 'v2' }));
+    expect(db.createPaidRenewalOrder).toHaveBeenCalledWith(expect.objectContaining({ userId: 20, paymentMethod: 'bank_transfer', termsAcceptedVersion: CURRENT_TERMS_VERSION }));
   });
 });

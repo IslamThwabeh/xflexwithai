@@ -29,7 +29,7 @@ import {
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatAdminCurrencyFromIls } from "@/lib/adminCurrency";
 import { formatLocalizedDate } from "@/lib/dateLocale";
-import { getLegalVersionLinks } from "@/lib/legalVersions";
+import LegalDocumentLinks from '@/components/LegalDocumentLinks';
 import { formatPaymentMethodLabel } from "@/lib/paymentMethodLabel";
 import { trpc } from "@/lib/trpc";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -794,9 +794,6 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
         ) : (
           <div className="space-y-3">
             {paged.map((order: any) => {
-              const legalLinks = getLegalVersionLinks(
-                order.termsAcceptedVersion
-              );
               const isCopierOrder =
                 order.transactionPurpose === "copier_subscription";
               return (
@@ -1176,29 +1173,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                                   {order.termsAcceptedUserAgent || "—"}
                                 </span>
                               </div>
-                              <div>
-                                <a
-                                  href={legalLinks.terms}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-emerald-700 hover:underline"
-                                >
-                                  {language === "ar"
-                                    ? `فتح الشروط المقبولة ${order.termsAcceptedVersion || "v1"}`
-                                    : `Open accepted terms ${order.termsAcceptedVersion || "v1"}`}
-                                </a>
-                                <span className="px-2 text-emerald-700">•</span>
-                                <a
-                                  href={legalLinks.refund}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-emerald-700 hover:underline"
-                                >
-                                  {language === "ar"
-                                    ? `سياسة الاسترداد ${order.termsAcceptedVersion || "v1"}`
-                                    : `Refund policy ${order.termsAcceptedVersion || "v1"}`}
-                                </a>
-                              </div>
+                              <LegalDocumentLinks version={order.termsAcceptedVersion} language={language} />
                             </div>
                           ) : (
                             <p className="text-sm text-amber-800">

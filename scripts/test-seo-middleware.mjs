@@ -104,4 +104,16 @@ const missing = await onRequest(contextFor("https://xflexacademy.com/ar/not-real
 assert.equal(missing.status, 404);
 assert.equal(missing.headers.get("x-robots-tag"), "noindex, nofollow");
 
+for (const version of ['v1','v2','v3']) for (const kind of ['terms','refund']) {
+  const url=`https://xflexacademy.com/legal/${kind}-${version}`;
+  let fallthrough=0;
+  const archived=await onRequest({...contextFor(url,async()=>{throw Error('Archive must reach Assets, not /404/');}),next:()=>{fallthrough++;return new Response(`archived ${version}`,{status:200});}});
+  assert.equal(archived.status,200);assert.equal(fallthrough,1);assert.equal(archived.headers.get('x-robots-tag'),'noindex, follow');
+  const legacyHtml=await onRequest({...contextFor(url+'.html',async()=>{throw Error('unexpected rewrite');}),next:()=>Response.redirect(url,308)});
+  assert.equal(legacyHtml.status,308);assert.equal(legacyHtml.headers.get('location'),url);
+}
+for(const path of ['/legal/terms-v99','/legal/refund-v0','/legal/private-file']){
+ const unknown=await onRequest(contextFor('https://xflexacademy.com'+path,async request=>{assert.equal(new URL(request.url).pathname,'/404/');return new Response('missing');}));assert.equal(unknown.status,404);
+}
+
 console.log("[seo:middleware] Validated canonical redirects, private noindex responses, prerender routing, and true 404 responses.");

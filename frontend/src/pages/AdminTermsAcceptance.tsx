@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatLocalizedDate } from "@/lib/dateLocale";
-import { getLegalVersionLinks } from "@/lib/legalVersions";
+import LegalDocumentLinks from '@/components/LegalDocumentLinks';
 import { trpc } from "@/lib/trpc";
 
 const complianceSortFns: Record<string, (a: any, b: any) => number> = {
@@ -133,7 +133,6 @@ export default function AdminTermsAcceptance() {
           <div className="space-y-3">
             {table.paged.map((row: any) => {
               const accepted = !!row.termsAcceptedAt;
-              const legalLinks = getLegalVersionLinks(row.termsAcceptedVersion);
               return (
                 <div key={row.userId} className={`rounded-xl border bg-white p-5 shadow-sm ${accepted ? "border-emerald-100" : "border-amber-200"}`}>
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -168,8 +167,7 @@ export default function AdminTermsAcceptance() {
 
                   {accepted && (
                     <div className="mt-4 flex flex-wrap gap-2">
-                      <Button asChild size="sm" variant="outline"><a href={legalLinks.terms} target="_blank" rel="noopener noreferrer">{isRtl ? "الشروط المقبولة" : "Accepted terms"}</a></Button>
-                      <Button asChild size="sm" variant="outline"><a href={legalLinks.refund} target="_blank" rel="noopener noreferrer">{isRtl ? "سياسة الاسترداد" : "Refund policy"}</a></Button>
+                      <LegalDocumentLinks version={row.termsAcceptedVersion} language={language} />
                     </div>
                   )}
                 </div>

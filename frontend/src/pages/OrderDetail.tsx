@@ -11,6 +11,7 @@ import { apiFetch } from '@/lib/apiBase';
 import { trpc } from '@/lib/trpc';
 import ClientLayout from '@/components/ClientLayout';
 import OrderPriceBreakdown from '@/components/OrderPriceBreakdown';
+import AcceptedLegalDocuments from '@/components/AcceptedLegalDocuments';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -254,6 +255,8 @@ export default function OrderDetail() {
             <OrderPriceBreakdown order={order} />
           </div>
         </div>
+
+        <AcceptedLegalDocuments version={order.termsAcceptedVersion} acceptedAt={order.termsAcceptedAt} language={language} />
 
         {/* Upload proof for bank transfer orders */}
         {order.paymentMethod === 'bank_transfer' && ['pending', 'awaiting_confirmation'].includes(order.status) && (

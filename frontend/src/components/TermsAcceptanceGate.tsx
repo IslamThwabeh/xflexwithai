@@ -67,6 +67,7 @@ export default function TermsAcceptanceGate({ children }: { children: ReactNode 
 
   const version = statusQuery.data.currentVersion;
   const legalLinks = getLegalVersionLinks(version);
+  if (!legalLinks) return <GateShell isRtl={isRtl}><p role="alert">{isRtl ? 'المستند المطلوب غير متاح حالياً. يرجى التواصل مع الدعم.' : 'The required document is unavailable. Please contact Support.'}</p></GateShell>;
 
   return (
     <GateShell isRtl={isRtl}>

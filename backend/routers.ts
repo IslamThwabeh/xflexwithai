@@ -40,7 +40,7 @@ import {
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { authenticatedProcedure, publicProcedure, protectedProcedure, router } from "./_core/trpc";
-import { CURRENT_TERMS_VERSION } from "../shared/legal";
+import { CURRENT_TERMS_VERSION, isAcceptedCheckoutTermsVersion } from "../shared/legal";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { FINANCIAL_PAYMENT_PURPOSES } from "../shared/financialTransactionPurpose";
@@ -8171,7 +8171,7 @@ export const appRouter = router({
       }))
       .mutation(async ({ input, ctx }) => {
         if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
-        if (!input.termsAcceptedAt || input.termsAcceptedVersion !== CURRENT_TERMS_VERSION) {
+        if (!input.termsAcceptedAt || !isAcceptedCheckoutTermsVersion(input.termsAcceptedVersion)) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'Terms acceptance is required' });
         }
         const intent = await checkoutIntentForUser(ctx.user.id, 'package', input);
@@ -8991,7 +8991,7 @@ export const appRouter = router({
       }))
       .mutation(async ({ ctx, input }) => {
         if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
-        if (input.termsAcceptedVersion !== CURRENT_TERMS_VERSION) {
+        if (!isAcceptedCheckoutTermsVersion(input.termsAcceptedVersion)) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'Current Terms acceptance is required.' });
         }
         try {
@@ -9067,7 +9067,7 @@ export const appRouter = router({
       }))
       .mutation(async ({ ctx, input }) => {
         if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
-        if (input.termsAcceptedVersion !== CURRENT_TERMS_VERSION) {
+        if (!isAcceptedCheckoutTermsVersion(input.termsAcceptedVersion)) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'Current Terms acceptance is required.' });
         }
         try {
@@ -9574,7 +9574,7 @@ export const appRouter = router({
       }))
       .mutation(async ({ ctx, input }) => {
         if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
-        if (!input.termsAcceptedAt || input.termsAcceptedVersion !== CURRENT_TERMS_VERSION) {
+        if (!input.termsAcceptedAt || !isAcceptedCheckoutTermsVersion(input.termsAcceptedVersion)) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'Terms acceptance is required' });
         }
         const intent = await checkoutIntentForUser(ctx.user.id, 'upgrade', input);

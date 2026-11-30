@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatAdminCurrencyFromIls } from "@/lib/adminCurrency";
-import { getLegalVersionLinks } from "@/lib/legalVersions";
+import LegalDocumentLinks from '@/components/LegalDocumentLinks';
 import { trpc } from "@/lib/trpc";
 import { TimedServiceStatus, type ServiceStatusSnapshot } from "./TimedServiceStatus";
 import { useRef, useState, type ReactNode } from "react";
@@ -736,7 +736,6 @@ export default function AdminClientProfileSheet({
                     </div>
                   ) : (
                     termsAcceptances.map((acceptance: any) => {
-                      const legalLinks = getLegalVersionLinks(acceptance.termsVersion);
                       return (
                       <div key={acceptance.id} className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -775,16 +774,7 @@ export default function AdminClientProfileSheet({
                           />
                         </div>
                         <div className="mt-3 flex flex-wrap gap-2">
-                          <Button asChild size="sm" variant="outline">
-                            <a href={legalLinks.terms} target="_blank" rel="noopener noreferrer">
-                              {isRtl ? `الشروط المقبولة ${acceptance.termsVersion || "v1"}` : `Accepted Terms ${acceptance.termsVersion || "v1"}`}
-                            </a>
-                          </Button>
-                          <Button asChild size="sm" variant="outline">
-                            <a href={legalLinks.refund} target="_blank" rel="noopener noreferrer">
-                              {isRtl ? `سياسة الاسترداد ${acceptance.termsVersion || "v1"}` : `Refund Policy ${acceptance.termsVersion || "v1"}`}
-                            </a>
-                          </Button>
+                          <LegalDocumentLinks version={acceptance.termsVersion} language={language} />
                         </div>
                       </div>
                       );

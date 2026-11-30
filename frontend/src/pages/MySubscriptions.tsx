@@ -9,7 +9,7 @@ import { formatLocalizedDate } from '@/lib/dateLocale';
 import { trpc } from '@/lib/trpc';
 import ClientLayout from '@/components/ClientLayout';
 import { Checkbox } from '@/components/ui/checkbox';
-import { CURRENT_TERMS_VERSION } from '@/lib/legalVersions';
+import { CURRENT_TERMS_VERSION, CURRENT_LEGAL_LINKS } from '@/lib/legalVersions';
 import { toast } from 'sonner';
 import { useCheckoutIntent } from '@/lib/useCheckoutIntent';
 import CheckoutIntentNotice from '@/components/CheckoutIntentNotice';
@@ -89,7 +89,7 @@ export default function MySubscriptions() {
             </div>
             <p className="mt-3 text-xs text-emerald-900">{isRtl ? 'يُسجّل الدخل مرة واحدة فقط عند تأكيد استلام دفعة التجديد. إنشاء الطلب أو إصدار المفتاح أو تفعيله لا يُنشئ إيرادًا.' : 'Income is recorded once only when the renewal payment is confirmed. Creating the order, issuing the key, or activating it does not create revenue.'}</p>
             <div className="mt-4"><CheckoutIntentNotice intent={intent} busy={createRenewal.isPending} onNewPrepared={() => setAccepted(false)} /></div>
-            <label className="mt-4 flex items-start gap-2 text-sm"><Checkbox checked={accepted} onCheckedChange={(value) => setAccepted(value === true)} /><span>{isRtl ? 'أوافق على ' : 'I agree to the '}<Link className="font-semibold underline" href="/terms">{isRtl ? 'الشروط والأحكام' : 'Terms and Conditions'}</Link>.</span></label>
+            <label className="mt-4 flex items-start gap-2 text-sm"><Checkbox checked={accepted} onCheckedChange={(value) => setAccepted(value === true)} /><span>{isRtl ? 'أوافق على ' : 'I agree to the '}<a className="font-semibold underline" href={CURRENT_LEGAL_LINKS.terms} target="_blank" rel="noopener noreferrer">{isRtl ? 'الشروط والأحكام' : 'Terms and Conditions'}</a>{isRtl ? ' و' : ' and '}<a className="font-semibold underline" href={CURRENT_LEGAL_LINKS.refund} target="_blank" rel="noopener noreferrer">{isRtl ? 'سياسة الاسترداد' : 'Refund Policy'}</a>.</span></label>
             <Button className="mt-4" disabled={!accepted || createRenewal.isPending || !intent.ready} onClick={submitRenewal}><RefreshCw className="me-2 h-4 w-4" />{createRenewal.isPending ? (isRtl ? 'جاري الإنشاء...' : 'Creating...') : (isRtl ? 'إنشاء طلب التجديد' : 'Create renewal order')}</Button>
           </section>
         )}

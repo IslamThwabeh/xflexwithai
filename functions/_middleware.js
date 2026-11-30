@@ -97,6 +97,15 @@ export async function onRequest(context) {
     return context.next();
   }
 
+  // Pages canonicalizes .html URLs to these extensionless static-asset paths.
+  // Let only known immutable archives reach Assets; unrelated paths stay 404.
+  if (/^\/legal\/(?:terms|refund)-v(?:1|2|3)$/.test(url.pathname)) {
+    const response = await context.next();
+    const headers = new Headers(response.headers);
+    headers.set('X-Robots-Tag', 'noindex, follow');
+    return new Response(response.body, {status: response.status, statusText: response.statusText, headers});
+  }
+
   if (LEGACY_PUBLIC_PATHS.has(url.pathname)) {
     const destination = url.pathname === "/" ? "/ar" : `/ar${url.pathname}`;
     return redirectTo(url, destination);

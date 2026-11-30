@@ -10,7 +10,7 @@ import CinematicPublicLayout from '@/components/public/CinematicPublicLayout';
 import EasyLifeNotice from '@/components/public/EasyLifeNotice';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/_core/hooks/useAuth';
-import { CURRENT_TERMS_VERSION } from '@/lib/legalVersions';
+import { CURRENT_TERMS_VERSION, CURRENT_LEGAL_LINKS } from '@/lib/legalVersions';
 import { formatIlsAmount, getPackageDisplayPricing } from '@/lib/packagePricing';
 import { trpc } from '@/lib/trpc';
 import { toast } from 'sonner';
@@ -529,9 +529,9 @@ export default function Checkout() {
                   <label htmlFor="checkout-terms" className="cursor-pointer select-none">
                     {isRtl ? 'أوافق على ' : 'I agree to the '}
                   </label>
-                  <Link href="/terms"><span className="cursor-pointer font-medium text-emerald-700 underline">{isRtl ? 'الشروط والأحكام' : 'Terms & Conditions'}</span></Link>
+                  <a href={CURRENT_LEGAL_LINKS.terms} target="_blank" rel="noopener noreferrer"><span className="cursor-pointer font-medium text-emerald-700 underline">{isRtl ? 'الشروط والأحكام' : 'Terms & Conditions'}</span></a>
                   <span>{isRtl ? ' و' : ' and '}</span>
-                  <Link href="/refund-policy"><span className="cursor-pointer font-medium text-emerald-700 underline">{isRtl ? 'سياسة الاسترداد' : 'Refund Policy'}</span></Link>
+                  <a href={CURRENT_LEGAL_LINKS.refund} target="_blank" rel="noopener noreferrer"><span className="cursor-pointer font-medium text-emerald-700 underline">{isRtl ? 'سياسة الاسترداد' : 'Refund Policy'}</span></a>
                   <p className="mt-1 text-xs leading-5 text-gray-500">
                     {isRtl
                       ? 'لأغراض التحقق من الطلب وحماية الطرفين عند وجود نزاع، سيتم حفظ وقت الموافقة وعنوان IP ومعلومات المتصفح/الجهاز مع هذا الطلب.'

@@ -1415,6 +1415,32 @@ export const userTermsAcceptances = sqliteTable("user_terms_acceptances", {
 export type UserTermsAcceptance = typeof userTermsAcceptances.$inferSelect;
 export type InsertUserTermsAcceptance = typeof userTermsAcceptances.$inferInsert;
 
+/** Immutable archives and future acceptance fingerprints; historical rows are not backfilled. */
+export const legalDocumentVersions = sqliteTable('legal_document_versions', {
+  version: text('version').primaryKey(),
+  termsPath: text('terms_path').notNull(),
+  refundPath: text('refund_path').notNull(),
+  termsSha256: text('terms_sha256').notNull(),
+  refundSha256: text('refund_sha256').notNull(),
+  archivedOn: text('archived_on').notNull(),
+  createdAt: text('created_at').default(sql`(datetime('now'))`).notNull(),
+});
+export const legalAcceptanceDocuments = sqliteTable('legal_acceptance_documents', {
+  sourceKind: text('source_kind').notNull(),
+  sourceId: integer('source_id').notNull(),
+  userId: integer('user_id').notNull(),
+  version: text('version').notNull().references(() => legalDocumentVersions.version),
+  termsPath: text('terms_path').notNull(),
+  refundPath: text('refund_path').notNull(),
+  termsSha256: text('terms_sha256').notNull(),
+  refundSha256: text('refund_sha256').notNull(),
+  acceptedAt: text('accepted_at').notNull(),
+  recordedAt: text('recorded_at').default(sql`(datetime('now'))`).notNull(),
+}, table => ({
+  sourceKey: primaryKey({columns:[table.sourceKind,table.sourceId]}),
+  userIndex: index('idx_legal_acceptance_documents_user').on(table.userId,table.sourceKind,table.sourceId),
+}));
+
 /** Immutable audit trail for every privileged order status transition. */
 export const orderStatusHistory = sqliteTable("order_status_history", {
   id: int("id").primaryKey({ autoIncrement: true }),

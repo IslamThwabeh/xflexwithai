@@ -1,0 +1,3 @@
+
+# Preserve the exact bytes fingerprinted for new legal acceptances.
+/frontend/public/legal/*-v3.html -text
