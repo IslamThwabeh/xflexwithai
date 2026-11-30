@@ -15,7 +15,7 @@ export default function ClientGuides() {
         <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
           <div>
             <h1 className="text-3xl font-bold text-slate-950">{ar ? 'دليل الاستخدام' : 'How-to guides'}</h1>
-            <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600">{ar ? 'ستة شروحات عملية تساعدك على البدء واستخدام التوصيات وLexAI خطوة بخطوة. اختر القسم الذي تحتاجه وشاهد الشرح في وقتك.' : 'Six practical Arabic walkthroughs for getting started, Recommendations and LexAI. Choose a topic and learn at your own pace.'}</p>
+            <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-600">{ar ? 'شروحات عملية تساعدك على التعرف على حسابك والاشتراك ومتابعة الطلبات واستخدام التوصيات وLexAI وبكج لايف. اختر القسم الذي تحتاجه وشاهد الشرح في وقتك.' : 'Practical Arabic walkthroughs for your account, subscriptions, orders, Recommendations, LexAI and Live Package. Choose a topic and learn at your own pace.'}</p>
             <p className="mt-2 text-xs leading-6 text-slate-500">{ar ? 'الشروحات متاحة من حسابك قبل تفعيل الخدمات. مشاهدة الشرح لا تفعّل الاشتراك ولا تغيّر مدة الخدمة.' : 'You can watch before activating your services. Watching a guide does not activate a subscription or change its duration.'}</p>
           </div>
           <Link href={HOME_SCREEN_GUIDE_PATH} className="block rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950 hover:bg-emerald-100">

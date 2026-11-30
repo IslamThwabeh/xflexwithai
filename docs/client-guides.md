@@ -6,8 +6,10 @@ that opens the related collection in a dialog without navigating away. Closing
 the dialog pauses playback and removes its video source; LexAI draft input stays
 in the parent page. No video autoplays or preloads its content.
 
-The six Arabic recordings are grouped into Getting started (1), Recommendations
-(1) and LexAI (4). English interface labels describe the same Arabic recordings.
+The eleven Arabic recordings are grouped into Getting started (2), Packages and
+subscriptions (4), Recommendations (1) and LexAI (4). English interface labels
+describe the same Arabic recordings. The student workspace tour is the first
+guide; the existing contextual LexAI and Recommendations collections are retained.
 The library is available before service activation and while survey access is
 blocked. Normal sign-in, account restrictions and terms requirements still apply.
 Watching does not invoke an activation procedure, consume a service day or grant
@@ -17,11 +19,19 @@ access to a paid feature. Existing LexAI/recommendation access gates are unchang
 
 - Catalog: `shared/clientGuides.ts`.
 - Source mapping and privacy windows: `scripts/client-guides.manifest.json`.
+- Additional onboarding mapping: `scripts/client-guides-onboarding.manifest.json`.
 - Preparation: `scripts/prepare-client-guides.ps1 -SourceDir '<source directory>'`.
+- Additional guides use `-ManifestPath scripts/client-guides-onboarding.manifest.json`
+  and a separate `-OutputDir`. Reviewed trims remove personal login/mailbox/OTP,
+  activation-key/email, app-switcher contact and personal referral screens. Trimmed
+  video is re-encoded so an earlier keyframe cannot reveal removed screens. Source
+  files are not modified. The retained clips cover the workspace, package/renewal,
+  Live ordering, proof upload and the activated Live workspace.
 - Prepared output: ignored `output/client-guides/`; originals are untouched.
-- Portrait H.264/AAC video is retained with MP4 fast-start. Four videos are
-  remuxed without re-encoding. Two have gallery thumbnails blurred during the
-  reviewed photo-picker intervals; their audio is copied unchanged.
+- Portrait H.264/AAC video uses MP4 fast-start. The original six guides retain
+  their existing preparation: four remuxed and two with gallery thumbnails
+  blurred during reviewed photo-picker intervals, with audio copied unchanged.
+  New clips with privacy trims are re-encoded; untrimmed additions are remuxed.
 - Clean JPEG posters are bundled under `frontend/public/images/client-guides/`.
 - Videos are stored in private bucket `xflexacademy-client-guides`, bound as
   `CLIENT_GUIDES_BUCKET`, under `client-guides/v1/<slug>.mp4`.
