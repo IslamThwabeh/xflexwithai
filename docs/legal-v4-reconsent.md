@@ -96,8 +96,8 @@ restore the database automatically or edit an archived agreement.
 
 ## Local acceptance — December 3, 2026
 
-Local implementation is complete; production migration, publication and email
-queueing have not been performed. Validation passed 281 files / 2,063 tests in the
+At the local acceptance checkpoint, production migration, publication and email
+queueing had not been performed. Validation passed 281 files / 2,063 tests in the
 full regression suite, followed by 14 focused notice/SQL tests after final email
 copy and durable-count reporting changes. Application and standalone notice
 type checks, frontend/server/Worker builds, Worker dry run and SEO checks passed.
@@ -115,3 +115,31 @@ Ten live EXPLAIN checks changed no production data and read/wrote zero business
 rows. The two intentional audience scans are bounded one-off operator work.
 Production email normalization was verified by aggregate only. Physical devices,
 signed-in production journeys and provider delivery remain release follow-ups.
+
+## Production release — December 3, 2026
+
+The owner approved commit/push, migration149, Worker then Pages, and the customer
+notice. v4 is published and the current-consent gate is enabled. The migration
+preserved the existing registry and historical acceptance records and fabricated
+no consent. All existing resource/variable bindings, configuration and schedules
+were preserved. Seven Worker-stage and 33 final live checks verified health,
+anonymous denial, exact policy/archive/application bytes, route privacy and
+versioned document links.
+
+The notice campaign contains 211 unique eligible customer addresses, reflecting a
+new customer since the earlier preview. Staff/admin recipients are excluded.
+Sending has started through the existing bulk lane; its current budget permits
+one generic bulk row every five minutes, with priority pauses still respected.
+Queueing is not proof of inbox delivery. Already accepted customers are not asked
+to accept v4 again when the notice arrives.
+
+A remote Wrangler import printed progress ahead of JSON after successfully
+queueing the first 25 rows. The operator parser was repaired and regression-tested
+before resuming the same campaign. Address/version deduplication preserved the
+existing rows, including any already sent. Fifteen focused notice/SQL tests passed
+for this operator-only follow-up; no application redeployment was required.
+
+Read-only verification found real customer v4 acceptances with matching immutable
+document fingerprints. No synthetic customer acceptance, order, activation,
+restriction or refund was performed in production. Detailed release/recovery and
+delivery-progress evidence is kept privately, separate from customer-facing copy.
