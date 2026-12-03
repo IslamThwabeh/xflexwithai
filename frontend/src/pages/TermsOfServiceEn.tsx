@@ -87,13 +87,16 @@ export function TermsOfServiceEn() {
       </ul>
 
       <h2 className="text-xl font-bold text-gray-900">9. Account Suspension or Termination</h2>
-      <p className="font-semibold">The Academy reserves the right to suspend or cancel any user's subscription without prior notice in the event of:</p>
+      <p className="font-semibold">The Academy may take proportionate measures, including suspending or terminating access to the affected service or subscription according to the seriousness of the violation, in the event of:</p>
       <ul className="list-disc ps-6 space-y-1">
         <li>Misuse of content.</li>
         <li>Spreading misleading information.</li>
         <li>Abuse towards the Academy or its team.</li>
+        <li>Disrupting other students' learning, including repeatedly interrupting live lessons, continuing personal or unrelated discussions after a warning, abusing participants, or making claims the user knows are false in a way that disrupts teaching.</li>
       </ul>
-      <p>No financial obligation towards the user arises from such suspension.</p>
+      <p>Management reviews the incident and records the reason for its action. A warning and an opportunity to correct the conduct are provided where appropriate; serious misconduct or protecting participants may require immediate action. The user may contact Support to request a review of the decision.</p>
+      <p>Educational questions, respectful criticism, good-faith complaints, and exercising legal rights are not, by themselves, violations.</p>
+      <p>Suspension for a substantiated violation does not automatically create a right to a refund, to the extent permitted by law and without affecting any mandatory consumer rights under applicable Palestinian law.</p>
 
       <h2 className="text-xl font-bold text-gray-900">10. Limitation of Legal Liability</h2>
       <ul className="list-disc ps-6 space-y-1">
@@ -111,7 +114,7 @@ export function TermsOfServiceEn() {
       <h2 className="text-xl font-bold text-gray-900">12. Amendments to Terms</h2>
       <ul className="list-disc ps-6 space-y-1">
         <li>The Academy reserves the right to modify the terms and conditions at any time.</li>
-        <li>Continued use of services after modification constitutes implicit acceptance of the new terms.</li>
+        <li>Users are notified of material changes and must explicitly accept the updated version before continuing to use account services. Merely receiving a notice or signing in does not constitute acceptance of the new version.</li>
       </ul>
 
       <h2 className="text-xl font-bold text-gray-900">13. Governing Law</h2>

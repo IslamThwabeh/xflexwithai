@@ -6,6 +6,7 @@ import { recoverOrderKeyDeliveries } from '../services/order-key-dispatch.servic
 import { appRouter } from "../routers";
 import { createWorkerContext } from "./context-worker";
 import * as db from "../db";
+import { TERMS_ACCEPTANCE_REQUIRED_ERROR } from "../../shared/legal";
 import { verifyFreeVideoPlaybackToken } from "./freeLibraryPlayback";
 import { serveClientGuideMedia } from '../services/client-guide-media';
 import { verifyLiveRecordingPlaybackToken } from "./livePackagePlayback";
@@ -1285,6 +1286,10 @@ export default {
           return jsonResponse(401, { status: "unauthorized", message: "Please login to access this recording" }, headers);
         }
         const admin = authContext?.user?.email ? await db.getAdminByEmail(authContext.user.email) : null;
+        if (!hasPlaybackToken && !admin && authContext?.user && !authContext.user.isStaff
+          && (await db.getUserTermsAcceptanceStatus(authContext.user.id, authContext.user.email)).requiresAcceptance) {
+          return jsonResponse(412, { status: "terms_required", message: TERMS_ACCEPTANCE_REQUIRED_ERROR }, headers);
+        }
         const canPreviewDraft = hasPlaybackToken || Boolean(admin)
           || Boolean(authContext?.user && await db.hasAnyRole(authContext.user.id, ["live_recording_publisher"]));
         // Clients remain entitlement- and publication-gated. Admins and designated
@@ -1345,6 +1350,10 @@ export default {
           }, headers);
         }
 
+        if (!authContext.user.isStaff && (await db.getUserTermsAcceptanceStatus(authContext.user.id, authContext.user.email)).requiresAcceptance) {
+          headers.set("Cache-Control", "private, no-store");
+          return jsonResponse(412, { status: "terms_required", message: TERMS_ACCEPTANCE_REQUIRED_ERROR }, headers);
+        }
         const courseAccess = await db.getUserCourseDocumentAccess(authContext.user.id);
         if (!courseAccess) {
           return jsonResponse(403, {

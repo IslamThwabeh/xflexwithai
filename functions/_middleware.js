@@ -99,7 +99,7 @@ export async function onRequest(context) {
 
   // Pages canonicalizes .html URLs to these extensionless static-asset paths.
   // Let only known immutable archives reach Assets; unrelated paths stay 404.
-  if (/^\/legal\/(?:terms|refund)-v(?:1|2|3)$/.test(url.pathname)) {
+  if (/^\/legal\/(?:terms|refund)-v(?:1|2|3|4)$/.test(url.pathname)) {
     const response = await context.next();
     const headers = new Headers(response.headers);
     headers.set('X-Robots-Tag', 'noindex, follow');

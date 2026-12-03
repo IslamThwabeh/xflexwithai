@@ -190,6 +190,7 @@ import {
   type StaffNotificationEventType,
 } from '../shared/const';
 import { CURRENT_TERMS_VERSION, TERMS_ACCEPTANCE_POLICY } from '../shared/legal';
+import { LEGAL_VERSION_LINKS } from '../shared/legalDocumentVersions';
 import { isLikelyValidEmail, normalizeEmailAddress } from '../shared/emailValidation';
 import type { EmailDeliveryEventCategory } from "../shared/emailDeliveryCategories";
 import {
@@ -7704,17 +7705,20 @@ export async function getEmailOutboxRecipientBlockReason(
 ): Promise<'recipient_account_missing' | 'recipient_account_disabled' | 'recipient_changed' | null> {
   const isAccountScopedLifecycle = row.emailCategory === 'service_lifecycle'
     || row.emailCategory === 'marketing'
+    || row.eventType === 'policy_update_notice'
     || row.eventType === 'timed_service_activation';
   if (!isAccountScopedLifecycle || !row.recipientUserId) return null;
 
   const db = await getDb();
   if (!db) return 'recipient_account_missing';
-  const [user] = await db.select({ email: users.email, loginBlockedAt: users.loginBlockedAt })
+  const [user] = await db.select({ email: users.email, loginBlockedAt: users.loginBlockedAt, isStaff: users.isStaff })
     .from(users)
     .where(eq(users.id, row.recipientUserId))
     .limit(1);
   if (!user) return 'recipient_account_missing';
   if (user.loginBlockedAt) return 'recipient_account_disabled';
+  if (row.eventType === 'policy_update_notice' && user.isStaff) return 'recipient_account_disabled';
+  if (row.eventType === 'policy_update_notice' && await getAdminByEmail(user.email)) return 'recipient_account_disabled';
   if (normalizeEmailAddress(user.email) !== normalizeEmailAddress(row.recipientEmail)) return 'recipient_changed';
   return null;
 }
@@ -18698,9 +18702,7 @@ export async function resolveUserTermsAcceptanceStatus(
     : latestAcceptance?.termsVersion === CURRENT_TERMS_VERSION;
 
   if (accepted) {
-    // Acceptance is only recorded after client eligibility is established. Keep
-    // that invariant explicit so repeat status checks avoid the six-source
-    // entitlement lookup without weakening the gate for unaccepted accounts.
+    // Reuse recorded current consent without another customer lookup.
     return {
       gateEnabled,
       isClient: true,
@@ -18710,7 +18712,8 @@ export async function resolveUserTermsAcceptanceStatus(
     };
   }
 
-  const isClient = await dependencies.loadClientMarker();
+  // Prior recorded acceptance already establishes the customer relationship.
+  const isClient = !!latestAcceptance || await dependencies.loadClientMarker();
   return {
     gateEnabled,
     isClient,
@@ -18723,47 +18726,50 @@ export async function resolveUserTermsAcceptanceStatus(
 /**
  * A client relationship can be created by checkout, migration, or an assigned
  * key. Acceptance is therefore account-level and must not depend on an order
- * existing. Existing evidenced versions remain valid for this rollout.
+ * existing. Prefer current consent even if a historical checkout is imported
+ * later; older records remain visible as history and never satisfy v4 consent.
  */
 export async function getUserTermsAcceptanceStatus(
   userId: number,
   email?: string | null,
 ): Promise<UserTermsAcceptanceStatus> {
   const db = await getDb();
-  if (!db || userId <= 0) {
+  if (userId <= 0) {
     return { gateEnabled: false, isClient: false, accepted: true, requiresAcceptance: false, latestAcceptance: null };
   }
+  if (!db) throw new Error("Terms acceptance status is unavailable");
 
-  const normalizedEmail = normalizeEmailAddress(email ?? "");
   return resolveUserTermsAcceptanceStatus({
-    loadLatestAcceptance: () => db
-      .select()
-      .from(userTermsAcceptances)
-      .where(eq(userTermsAcceptances.userId, userId))
-      .orderBy(desc(userTermsAcceptances.acceptedAt), desc(userTermsAcceptances.id))
-      .limit(1)
-      .then((rows) => rows[0] ?? null),
-    loadClientMarker: () => db
-      .select({
-        isClient: sql<number>`CASE WHEN
-          EXISTS (SELECT 1 FROM packageSubscriptions ps WHERE ps.userId = ${userId})
-          OR EXISTS (SELECT 1 FROM enrollments e WHERE e.userId = ${userId})
-          OR EXISTS (SELECT 1 FROM lexaiSubscriptions ls WHERE ls.userId = ${userId})
-          OR EXISTS (SELECT 1 FROM recommendationSubscriptions rs WHERE rs.userId = ${userId})
-          OR EXISTS (SELECT 1 FROM orders o WHERE o.userId = ${userId})
-          OR EXISTS (
-            SELECT 1 FROM registrationKeys rk
-            WHERE rk.packageId IS NOT NULL
-              AND rk.email = ${normalizedEmail}
-          )
-          THEN 1 ELSE 0 END`,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1)
-      .then((rows) => Number(rows[0]?.isClient ?? 0) === 1),
+    loadLatestAcceptance: async () => {
+      // Unique (user_id, terms_version) lookup: one row for accepted clients.
+      const [current] = await db.select().from(userTermsAcceptances)
+        .where(and(eq(userTermsAcceptances.userId, userId), eq(userTermsAcceptances.termsVersion, CURRENT_TERMS_VERSION)))
+        .limit(1);
+      if (current) return current;
+      const [historical] = await db.select().from(userTermsAcceptances)
+        .where(eq(userTermsAcceptances.userId, userId))
+        .orderBy(desc(userTermsAcceptances.acceptedAt), desc(userTermsAcceptances.id)).limit(1);
+      return historical ?? null;
+    },
+    // Every signed-in non-staff account is a customer account, including
+    // customers who have not purchased yet. Staff/admin bypass is in the router.
+    loadClientMarker: async () => true,
     loadGateSetting: () => getAdminSetting("terms_acceptance_gate_enabled"),
   });
+}
+
+/** Fail closed if code reaches a new consent version before its migration.
+ * The registry is append-only, so it cannot disappear between this indexed
+ * preflight and the evidence-capturing INSERT. Only consent writes pay this read. */
+export async function requireCurrentLegalDocumentRegistry(): Promise<void> {
+  const connection = await getDb();
+  if (!connection) throw new Error("Legal document registry is unavailable");
+  const expected = LEGAL_VERSION_LINKS[CURRENT_TERMS_VERSION];
+  const row = await connection.$client.prepare("SELECT terms_sha256,refund_sha256 FROM legal_document_versions WHERE version=?")
+    .bind(CURRENT_TERMS_VERSION).first<{ terms_sha256: string; refund_sha256: string }>();
+  if (!row || row.terms_sha256 !== expected.termsSha256 || row.refund_sha256 !== expected.refundSha256) {
+    throw new Error("Current legal documents are not registered");
+  }
 }
 
 export async function recordUserTermsAcceptance(input: {
@@ -18777,6 +18783,8 @@ export async function recordUserTermsAcceptance(input: {
   const db = await getDb();
   if (!db) return null;
 
+  if (input.termsVersion !== CURRENT_TERMS_VERSION) throw new Error("Current policy acceptance is required");
+  await requireCurrentLegalDocumentRegistry();
   const acceptedAt = new Date().toISOString();
   await db
     .insert(userTermsAcceptances)
@@ -18816,66 +18824,36 @@ export async function getTermsAcceptancesByUser(userId: number) {
 
 export async function getClientTermsCompliance() {
   const db = await getDb();
-  if (!db) return [];
+  if (!db) throw new Error("Terms acceptance records are unavailable");
 
-  return db
+  const rows = await db
     .select({
       userId: users.id,
       userName: users.name,
       userEmail: users.email,
       userPhone: users.phone,
-      latestAcceptanceId: sql<number | null>`(
-        SELECT uta.id FROM user_terms_acceptances uta
-        WHERE uta.user_id = ${users.id}
-        ORDER BY uta.accepted_at DESC, uta.id DESC LIMIT 1
-      )`,
-      termsAcceptedAt: sql<string | null>`(
-        SELECT uta.accepted_at FROM user_terms_acceptances uta
-        WHERE uta.user_id = ${users.id}
-        ORDER BY uta.accepted_at DESC, uta.id DESC LIMIT 1
-      )`,
-      termsAcceptedVersion: sql<string | null>`(
-        SELECT uta.terms_version FROM user_terms_acceptances uta
-        WHERE uta.user_id = ${users.id}
-        ORDER BY uta.accepted_at DESC, uta.id DESC LIMIT 1
-      )`,
-      termsAcceptedIpAddress: sql<string | null>`(
-        SELECT uta.ip_address FROM user_terms_acceptances uta
-        WHERE uta.user_id = ${users.id}
-        ORDER BY uta.accepted_at DESC, uta.id DESC LIMIT 1
-      )`,
-      termsAcceptedUserAgent: sql<string | null>`(
-        SELECT uta.user_agent FROM user_terms_acceptances uta
-        WHERE uta.user_id = ${users.id}
-        ORDER BY uta.accepted_at DESC, uta.id DESC LIMIT 1
-      )`,
-      acceptanceSource: sql<string | null>`(
-        SELECT uta.source FROM user_terms_acceptances uta
-        WHERE uta.user_id = ${users.id}
-        ORDER BY uta.accepted_at DESC, uta.id DESC LIMIT 1
-      )`,
-      orderId: sql<number | null>`(
-        SELECT uta.order_id FROM user_terms_acceptances uta
-        WHERE uta.user_id = ${users.id}
-        ORDER BY uta.accepted_at DESC, uta.id DESC LIMIT 1
-      )`,
+      latestAcceptanceId: userTermsAcceptances.id,
+      termsAcceptedAt: userTermsAcceptances.acceptedAt,
+      termsAcceptedVersion: userTermsAcceptances.termsVersion,
+      termsAcceptedIpAddress: userTermsAcceptances.ipAddress,
+      termsAcceptedUserAgent: userTermsAcceptances.userAgent,
+      acceptanceSource: userTermsAcceptances.source,
+      orderId: userTermsAcceptances.orderId,
     })
     .from(users)
-    .where(and(
-      eq(users.isStaff, false),
-      sql`(
-        EXISTS (SELECT 1 FROM packageSubscriptions ps WHERE ps.userId = ${users.id})
-        OR EXISTS (SELECT 1 FROM enrollments e WHERE e.userId = ${users.id})
-        OR EXISTS (SELECT 1 FROM lexaiSubscriptions ls WHERE ls.userId = ${users.id})
-        OR EXISTS (SELECT 1 FROM recommendationSubscriptions rs WHERE rs.userId = ${users.id})
-        OR EXISTS (SELECT 1 FROM orders o WHERE o.userId = ${users.id})
-        OR EXISTS (
-          SELECT 1 FROM registrationKeys rk
-          WHERE rk.packageId IS NOT NULL
-            AND lower(trim(COALESCE(rk.email, ''))) = lower(trim(${users.email}))
-        )
-      )`,
-    ));
+    // One unique version lookup, with one historical fallback only when needed.
+    // Do not let a later-imported historical order hide an existing v4 consent.
+    .leftJoin(userTermsAcceptances, sql`${userTermsAcceptances.id} = COALESCE(
+      (SELECT current.id FROM user_terms_acceptances current
+       WHERE current.user_id=${users.id} AND current.terms_version=${CURRENT_TERMS_VERSION}),
+      (SELECT historical.id FROM user_terms_acceptances historical
+       WHERE historical.user_id=${users.id}
+       ORDER BY historical.accepted_at DESC,historical.id DESC LIMIT 1)
+    )`)
+    .where(eq(users.isStaff, false))
+    .limit(10_001);
+  if (rows.length > 10_000) throw new Error("Terms compliance exceeds the reviewed source limit");
+  return rows;
 }
 
 export async function updateOrderStatus(

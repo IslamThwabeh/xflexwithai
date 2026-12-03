@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../backend/db", async () => {
+
   const actual = await vi.importActual<typeof import("../backend/db")>("../backend/db");
   return {
     ...actual,
@@ -14,6 +15,9 @@ vi.mock("../backend/db", async () => {
     getSupportMessageHistory: vi.fn(),
     getSupportMessageChanges: vi.fn(),
     ensureStudentSupportWelcome: vi.fn(),
+
+    // These route scenarios start after explicit current-policy consent.
+    getUserTermsAcceptanceStatus: vi.fn(async () => ({ gateEnabled: true, isClient: true, accepted: true, requiresAcceptance: false, latestAcceptance: null })),
   };
 });
 

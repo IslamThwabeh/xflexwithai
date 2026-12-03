@@ -79,6 +79,7 @@ const requireCustomerTerms = t.middleware(async opts => {
     || user.isStaff
     || path.startsWith("auth.")
     || path.startsWith("support.")
+    || path.startsWith("supportChat.")
     || TERMS_GATE_EXEMPT_PATHS.has(path)
   ) {
     return next();

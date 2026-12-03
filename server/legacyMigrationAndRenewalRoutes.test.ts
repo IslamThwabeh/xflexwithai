@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../backend/db', async () => {
+
   const actual = await vi.importActual<typeof import('../backend/db')>('../backend/db');
   return {
     ...actual,
     getAdminByEmail: vi.fn(), resolveFinanceActor: vi.fn(), getUserRoles: vi.fn(),
     createLegacyCustomerMigrationDraft: vi.fn(), listLegacyCustomerMigrations: vi.fn(),
     reviewLegacyCustomerMigration: vi.fn(), getPaidRenewalQuote: vi.fn(), createPaidRenewalOrder: vi.fn(),
+
+    // These route scenarios start after explicit current-policy consent.
+    getUserTermsAcceptanceStatus: vi.fn(async () => ({ gateEnabled: true, isClient: true, accepted: true, requiresAcceptance: false, latestAcceptance: null })),
+    requireCurrentLegalDocumentRegistry: vi.fn(async () => {}),
   };
 });
 

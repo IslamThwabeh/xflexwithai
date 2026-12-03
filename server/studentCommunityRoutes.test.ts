@@ -12,6 +12,7 @@ vi.mock("../backend/services/student-community-moderation.service", async () => 
 });
 
 vi.mock("../backend/db", async () => {
+
   const actual = await vi.importActual<typeof import("../backend/db")>("../backend/db");
   return {
     ...actual,
@@ -50,6 +51,9 @@ vi.mock("../backend/db", async () => {
     enqueueEmailOutbox: vi.fn(),
     setAdminSetting: vi.fn(),
     logAdminAction: vi.fn(),
+
+    // These route scenarios start after explicit current-policy consent.
+    getUserTermsAcceptanceStatus: vi.fn(async () => ({ gateEnabled: true, isClient: true, accepted: true, requiresAcceptance: false, latestAcceptance: null })),
   };
 });
 

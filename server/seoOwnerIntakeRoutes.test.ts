@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SEO_OWNER_INTAKE_REQUIRED_IDS } from "../shared/seoOwnerIntake";
 
 vi.mock("../backend/db", async () => {
+
   const actual =
     await vi.importActual<typeof import("../backend/db")>("../backend/db");
   return {
@@ -11,6 +12,9 @@ vi.mock("../backend/db", async () => {
     saveSeoOwnerIntakeAnswers: vi.fn(),
     submitSeoOwnerIntake: vi.fn(),
     logAdminAction: vi.fn(),
+
+    // These route scenarios start after explicit current-policy consent.
+    getUserTermsAcceptanceStatus: vi.fn(async () => ({ gateEnabled: true, isClient: true, accepted: true, requiresAcceptance: false, latestAcceptance: null })),
   };
 });
 

@@ -9,6 +9,7 @@ vi.mock("../backend/db", async () => ({
   getPackageById: vi.fn(),
   createOrder: vi.fn(),
   getUserTermsAcceptanceStatus: vi.fn(),
+  requireCurrentLegalDocumentRegistry: vi.fn(async () => {}),
   getCheckoutIntentOrder: vi.fn(),
   registerCheckoutIntentOrder: vi.fn(),
   createCheckoutOrder: vi.fn(),

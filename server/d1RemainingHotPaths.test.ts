@@ -246,8 +246,8 @@ describe("remaining D1 hot-path safeguards", () => {
     );
     expect(entitlementSection).toContain("eq(registrationKeys.email, normalizedEmail)");
     expect(entitlementSection).not.toContain("LOWER(${registrationKeys.email})");
-    expect(termsSection).toContain("AND rk.email = ${normalizedEmail}");
-    expect(termsSection).not.toContain("lower(trim(COALESCE(rk.email" );
+    expect(termsSection).toContain("eq(userTermsAcceptances.termsVersion, CURRENT_TERMS_VERSION)");
+    expect(termsSection).not.toContain("FROM registrationKeys");
 
     expect(readSource("../frontend/src/components/DashboardLayout.tsx"))
       .toContain("isPageVisible ? 120_000 : false");

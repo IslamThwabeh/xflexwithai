@@ -104,7 +104,7 @@ const missing = await onRequest(contextFor("https://xflexacademy.com/ar/not-real
 assert.equal(missing.status, 404);
 assert.equal(missing.headers.get("x-robots-tag"), "noindex, nofollow");
 
-for (const version of ['v1','v2','v3']) for (const kind of ['terms','refund']) {
+for (const version of ['v1','v2','v3','v4']) for (const kind of ['terms','refund']) {
   const url=`https://xflexacademy.com/legal/${kind}-${version}`;
   let fallthrough=0;
   const archived=await onRequest({...contextFor(url,async()=>{throw Error('Archive must reach Assets, not /404/');}),next:()=>{fallthrough++;return new Response(`archived ${version}`,{status:200});}});

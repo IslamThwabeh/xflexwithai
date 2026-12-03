@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { LEGAL_VERSION_LINKS } from "../../shared/legalDocumentVersions";
+import { CURRENT_TERMS_VERSION } from "../../shared/legal";
 import { createLocalD1Database } from "../../backend/_core/localD1";
 export const checkoutMigration = readFileSync(
   new URL(
@@ -24,6 +26,9 @@ export async function checkoutIntentDatabase() {
   CREATE TABLE live_package_entitlements(id INTEGER PRIMARY KEY,userId INTEGER);
   CREATE TABLE order_retirements(order_id INTEGER PRIMARY KEY,replacement_order_id INTEGER);
  `);
+  await database.exec("CREATE TABLE legal_document_versions(version TEXT PRIMARY KEY,terms_sha256 TEXT NOT NULL,refund_sha256 TEXT NOT NULL)");
+  const legal = LEGAL_VERSION_LINKS[CURRENT_TERMS_VERSION];
+  await database.prepare("INSERT INTO legal_document_versions VALUES(?,?,?)").bind(CURRENT_TERMS_VERSION,legal.termsSha256,legal.refundSha256).run();
   await database.exec(checkoutMigration);
   return database;
 }

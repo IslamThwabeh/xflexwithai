@@ -9,6 +9,7 @@ import { ADMIN_LOGIN_URL, getLoginUrl } from "./const";
 import { resolveTrpcUrl } from "./lib/apiBase";
 import "./index.css";
 import { subscribeToFinancialReportChanges } from "./lib/financialReportInvalidation";
+import { subscribeToTermsAcceptanceChanges } from "./lib/termsAcceptanceInvalidation";
 import { reportPlaybackDiagnostic } from "./lib/playbackDiagnostics";
 
 const normalizeCurrentPathname = () => {
@@ -31,6 +32,7 @@ if (localeFromPath === "ar" || localeFromPath === "en") {
 
 const queryClient = new QueryClient();
 subscribeToFinancialReportChanges(queryClient);
+subscribeToTermsAcceptanceChanges(queryClient);
 
 const buildUnauthorizedRedirectUrl = () => {
   if (typeof window === "undefined") return null;

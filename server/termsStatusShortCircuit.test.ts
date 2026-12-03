@@ -5,7 +5,7 @@ import type { UserTermsAcceptance } from "../database/schema-sqlite";
 const acceptance = {
   id: 1,
   userId: 42,
-  termsVersion: "v1",
+  termsVersion: "v4",
   acceptedAt: "2026-09-01T10:00:00.000Z",
   ipAddress: null,
   userAgent: null,
@@ -14,7 +14,7 @@ const acceptance = {
 } as UserTermsAcceptance;
 
 describe("terms acceptance status short-circuit", () => {
-  it("skips the entitlement lookup when any recorded acceptance is valid", async () => {
+  it("skips the customer lookup when the current recorded acceptance is valid", async () => {
     const loadClientMarker = vi.fn(async () => {
       throw new Error("the entitlement lookup must not run");
     });
@@ -33,6 +33,13 @@ describe("terms acceptance status short-circuit", () => {
       requiresAcceptance: false,
       latestAcceptance: acceptance,
     });
+  });
+
+  it.each(["v1", "v2", "v3", "unknown"])("requires explicit new consent for historical %s without another customer lookup", async termsVersion => {
+    const loadClientMarker = vi.fn(async () => { throw new Error("must reuse established relationship"); });
+    const historical = { ...acceptance, termsVersion };
+    expect(await resolveUserTermsAcceptanceStatus({ loadLatestAcceptance: async () => historical, loadClientMarker, loadGateSetting: async () => "true" })).toMatchObject({ accepted: false, requiresAcceptance: true, latestAcceptance: historical });
+    expect(loadClientMarker).not.toHaveBeenCalled();
   });
 
   it("retains the entitlement check and gate for an unaccepted client", async () => {

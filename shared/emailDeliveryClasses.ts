@@ -3,6 +3,7 @@ export type EmailDeliveryClass = (typeof EMAIL_DELIVERY_CLASSES)[number];
 
 const BULK_EVENT_TYPES = new Set([
   "admin_bulk_notification",
+  "policy_update_notice",
   "student_community_post_published",
   "student_survey_assigned",
   "student_survey_reminder",

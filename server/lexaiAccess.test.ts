@@ -8,6 +8,7 @@ vi.mock("../backend/_core/lexai", () => ({
 }));
 
 vi.mock("../backend/db", async () => {
+
   const actual = await vi.importActual<typeof import("../backend/db")>("../backend/db");
 
   return {
@@ -19,6 +20,9 @@ vi.mock("../backend/db", async () => {
     updateLexaiSubscription: vi.fn().mockResolvedValue(undefined),
     createLexaiMessage: vi.fn().mockResolvedValue(undefined),
     incrementLexaiMessageCount: vi.fn().mockResolvedValue(undefined),
+
+    // These route scenarios start after explicit current-policy consent.
+    getUserTermsAcceptanceStatus: vi.fn(async () => ({ gateEnabled: true, isClient: true, accepted: true, requiresAcceptance: false, latestAcceptance: null })),
   };
 });
 

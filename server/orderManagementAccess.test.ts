@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ROLE_PAGE_ACCESS } from "../shared/const";
 
 vi.mock("../backend/db", async () => ({
+
   ...(await vi.importActual<typeof import("../backend/db")>("../backend/db")),
   getAdminByEmail: vi.fn(),
   hasAnyRole: vi.fn(),
@@ -15,6 +16,9 @@ vi.mock("../backend/db", async () => ({
   updateOrderStatus: vi.fn(),
   confirmOrderPayment: vi.fn(),
   createOrderActivationKeys: vi.fn(),
+
+    // These route scenarios start after explicit current-policy consent.
+    getUserTermsAcceptanceStatus: vi.fn(async () => ({ gateEnabled: true, isClient: true, accepted: true, requiresAcceptance: false, latestAcceptance: null })),
 }));
 import { appRouter } from "../backend/routers";
 import * as db from "../backend/db";

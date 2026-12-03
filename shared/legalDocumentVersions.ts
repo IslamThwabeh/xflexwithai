@@ -22,5 +22,13 @@ export const LEGAL_VERSION_LINKS = {
     refundSha256:
       "50b4e9e435d63094cfd0b592e7ce7197c00fb0bab3df4c25f298e03dc8a9749c",
   },
+  v4: {
+    label: "v4 - December 2026",
+    publishedAt: "2026-12-03",
+    terms: "/legal/terms-v4",
+    refund: "/legal/refund-v4",
+    termsSha256: "ebe3a749d79782a6c11b3cd6b09087745d5472f91f13cb2dd13172d3fd9ed453",
+    refundSha256: "7b7c5274e4b32672d4cad20aedb345f4a3ef9141a0bcf5a669635058697e1edb",
+  },
 } as const;
 export type LegalVersion = keyof typeof LEGAL_VERSION_LINKS;

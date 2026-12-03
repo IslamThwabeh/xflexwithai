@@ -1,26 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
   CURRENT_TERMS_VERSION,
-  PRE_V3_CHECKOUT_GRACE_UNTIL,
   isAcceptedCheckoutTermsVersion,
 } from "../shared/legal";
 
-const cutoff = Date.parse(PRE_V3_CHECKOUT_GRACE_UNTIL);
-
-describe("v3 checkout terms-version grace", () => {
+describe("v4 checkout requires the exact document version", () => {
   it("always accepts the current version", () => {
-    expect(CURRENT_TERMS_VERSION).toBe("v3");
-    expect(isAcceptedCheckoutTermsVersion("v3", cutoff + 86_400_000)).toBe(true);
+    expect(CURRENT_TERMS_VERSION).toBe("v4");
+    expect(isAcceptedCheckoutTermsVersion("v4")).toBe(true);
   });
 
-  it("accepts v2 from pre-release pages only before the cutoff", () => {
-    expect(isAcceptedCheckoutTermsVersion("v2", cutoff - 1)).toBe(true);
-    expect(isAcceptedCheckoutTermsVersion("v2", cutoff)).toBe(false);
+  it("does not relabel pre-release v2 or v3 consent as v4", () => {
+    expect(isAcceptedCheckoutTermsVersion("v2")).toBe(false);
+    expect(isAcceptedCheckoutTermsVersion("v3")).toBe(false);
   });
 
   it("rejects missing, older or unknown versions", () => {
-    for (const v of [undefined, null, "", "v1", "v4", "V2", " v2"]) {
-      expect(isAcceptedCheckoutTermsVersion(v, cutoff - 1)).toBe(false);
+    for (const v of [undefined, null, "", "v1", "v5", "V4", " v4"]) {
+      expect(isAcceptedCheckoutTermsVersion(v)).toBe(false);
     }
   });
 });

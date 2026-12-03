@@ -9,11 +9,15 @@ vi.mock("../backend/storage-r2", () => ({
 }));
 
 vi.mock("../backend/db", async () => {
+
   const actual = await vi.importActual<typeof import("../backend/db")>("../backend/db");
 
   return {
     ...actual,
     getAdminByEmail: vi.fn().mockResolvedValue(null),
+
+    // These route scenarios start after explicit current-policy consent.
+    getUserTermsAcceptanceStatus: vi.fn(async () => ({ gateEnabled: true, isClient: true, accepted: true, requiresAcceptance: false, latestAcceptance: null })),
   };
 });
 

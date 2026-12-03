@@ -19,8 +19,10 @@ import { RefundPolicyAr } from "../frontend/src/pages/RefundPolicyAr";
 import { RefundPolicyEn } from "../frontend/src/pages/RefundPolicyEn";
 
 describe("versioned legal documents", () => {
-  it("preserves the historical v1 and v2 archive text", () => {
+  it("preserves the historical v1, v2 and v3 archive text", () => {
     const historical = {
+      "terms-v3": "62b88b713760420010d887da563da5cac43540a1c467878fe40db70f65f15f93",
+      "refund-v3": "50b4e9e435d63094cfd0b592e7ce7197c00fb0bab3df4c25f298e03dc8a9749c",
       "terms-v1":
         "a7058ddb324ffe072e152ecc8a91a24030d340867dbcd07a51b31d6328525cf5",
       "refund-v1":
@@ -42,7 +44,7 @@ describe("versioned legal documents", () => {
           .digest("hex")
       ).toBe(hash);
   });
-  it("keeps the current published wording identical to its v3 snapshot in both languages", () => {
+  it("keeps the current published wording identical to its v4 snapshot in both languages", () => {
     const previous = (globalThis as any).React;
     (globalThis as any).React = React;
     try {
@@ -51,7 +53,7 @@ describe("versioned legal documents", () => {
         ["refund", [RefundPolicyAr, RefundPolicyEn]],
       ] as const) {
         const archive = readFileSync(
-          new URL(`../frontend/public/legal/${kind}-v3.html`, import.meta.url),
+          new URL(`../frontend/public/legal/${kind}-v4.html`, import.meta.url),
           "utf8"
         );
         for (const component of components) {
@@ -62,10 +64,10 @@ describe("versioned legal documents", () => {
               React.createElement(component)
             )
           )
-            .replaceAll("/ar/refund-policy", "/legal/refund-v3")
-            .replaceAll("/en/refund-policy", "/legal/refund-v3")
-            .replaceAll("/ar/terms", "/legal/terms-v3")
-            .replaceAll("/en/terms", "/legal/terms-v3");
+            .replaceAll("/ar/refund-policy", "/legal/refund-v4")
+            .replaceAll("/en/refund-policy", "/legal/refund-v4")
+            .replaceAll("/ar/terms", "/legal/terms-v4")
+            .replaceAll("/en/terms", "/legal/terms-v4");
           expect(archive).toContain(html);
         }
       }
@@ -78,7 +80,7 @@ describe("versioned legal documents", () => {
       null,
       undefined,
       "",
-      "v4",
+      "v5",
       "V2",
       "v2.html",
       "__proto__",
@@ -89,12 +91,12 @@ describe("versioned legal documents", () => {
     expect(getLegalVersionLinks("v2")?.refund).toBe("/legal/refund-v2");
   });
   it("binds the new acceptance version to the exact archived bytes and migration registry", () => {
-    expect(CURRENT_TERMS_VERSION).toBe("v3");
-    expect(TERMS_ACCEPTANCE_POLICY).toBe("any_recorded_version");
-    expect(CURRENT_LEGAL_LINKS).toBe(LEGAL_VERSION_LINKS.v3);
+    expect(CURRENT_TERMS_VERSION).toBe("v4");
+    expect(TERMS_ACCEPTANCE_POLICY).toBe("current_version");
+    expect(CURRENT_LEGAL_LINKS).toBe(LEGAL_VERSION_LINKS.v4);
     const migration = readFileSync(
       new URL(
-        "../database/migrations/148_legal_document_acceptance_evidence.sql",
+        "../database/migrations/149_legal_v4_reconsent.sql",
         import.meta.url
       ),
       "utf8"

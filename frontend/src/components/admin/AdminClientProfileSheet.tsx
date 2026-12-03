@@ -13,6 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatAdminCurrencyFromIls } from "@/lib/adminCurrency";
 import LegalDocumentLinks from '@/components/LegalDocumentLinks';
+import { CURRENT_TERMS_VERSION, formatLegalAcceptanceTime } from "@/lib/legalVersions";
+import { ACADEMY_TIME_LABEL_AR, ACADEMY_TIME_LABEL_EN } from "../../../../shared/academyLocale";
 import { trpc } from "@/lib/trpc";
 import { TimedServiceStatus, type ServiceStatusSnapshot } from "./TimedServiceStatus";
 import { useRef, useState, type ReactNode } from "react";
@@ -132,7 +134,10 @@ export default function AdminClientProfileSheet({
   const isRtl = language === "ar";
   const locale = isRtl ? "ar-EG" : "en-US";
   const utils = trpc.useUtils();
-  const { data: recoveryAdminCheck } = trpc.auth.isAdmin.useQuery(undefined, { enabled: open });
+  // The parent directory hides/unmounts this sheet during authority refresh.
+  // Re-fetching again on that remount creates a refresh/unmount loop. Reuse the
+  // shared authority result; server-side recovery mutations still authorize.
+  const { data: recoveryAdminCheck } = trpc.auth.isAdmin.useQuery(undefined, { enabled: open, refetchOnMount: false, refetchOnWindowFocus: false, retry: false });
   const sheetTitleRef = useRef<HTMLHeadingElement>(null);
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
   const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
@@ -148,7 +153,7 @@ export default function AdminClientProfileSheet({
   const [refundedAt, setRefundedAt] = useState(() => new Date().toISOString().slice(0, 16));
   const [deactivateServices, setDeactivateServices] = useState(false);
 
-  const { data, isLoading, error } = trpc.clientProfiles.getProfile.useQuery(
+  const { data, isLoading, error, refetch: refreshProfile, isFetching: profileRefreshing } = trpc.clientProfiles.getProfile.useQuery(
     { userId: userId ?? 0 },
     {
       enabled: open && userId != null,
@@ -215,6 +220,7 @@ export default function AdminClientProfileSheet({
   const lexaiState = profile?.lexaiSubscription?.subscriptionState ?? "no_subscription";
   const recommendationState = profile?.recommendationSubscription?.subscriptionState ?? "no_subscription";
   const termsAcceptances = profile?.termsAcceptances ?? [];
+  const currentTermsAccepted = termsAcceptances.some((acceptance: any) => acceptance.termsVersion === CURRENT_TERMS_VERSION && !!acceptance.acceptedAt);
   const hasPendingService = lexaiState === "pending_activation" || recommendationState === "pending_activation";
   const hasActiveService = lexaiState === "active" || recommendationState === "active";
   const hasServiceRecord = !!profile?.lexaiSubscription || !!profile?.recommendationSubscription;
@@ -726,8 +732,17 @@ export default function AdminClientProfileSheet({
                       ? "أدلة الموافقة على مستوى الحساب، سواء تمت أثناء الطلب أو عبر بوابة الدخول."
                       : "Account-level evidence captured during checkout or through the login gate."}
                   </CardDescription>
+                  <Button variant="outline" size="sm" className="mt-2 w-fit" disabled={profileRefreshing} onClick={() => refreshProfile()}>
+                    {isRtl ? "تحديث سجل الموافقات" : "Refresh acceptance records"}
+                  </Button>
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
+                  <div className={`rounded-xl border px-4 py-3 ${currentTermsAccepted ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
+                    {currentTermsAccepted
+                      ? (isRtl ? `تم قبول النسخة الحالية ${CURRENT_TERMS_VERSION}` : `Current version ${CURRENT_TERMS_VERSION} accepted`)
+                      : (isRtl ? `لم تُقبل النسخة الحالية ${CURRENT_TERMS_VERSION} — مطلوب قبولها لمتابعة الخدمات` : `Current version ${CURRENT_TERMS_VERSION} not accepted — acceptance required to continue services`)}
+                    <p className="mt-1 text-xs">{isRtl ? "الموافقات السابقة محفوظة أدناه ولا تُعد موافقة على النسخة الجديدة." : "Earlier acceptances are preserved below and do not constitute consent to the new version."}</p>
+                  </div>
                   {termsAcceptances.length === 0 ? (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">
                       {isRtl
@@ -741,7 +756,9 @@ export default function AdminClientProfileSheet({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge className="bg-emerald-100 text-emerald-800">
-                              {isRtl ? "تم قبول الشروط" : "Accepted"}
+                              {acceptance.termsVersion === CURRENT_TERMS_VERSION
+                                ? (isRtl ? "تم قبول النسخة الحالية" : "Current version accepted")
+                                : (isRtl ? "موافقة على نسخة سابقة" : "Historical acceptance")}
                             </Badge>
                             <Badge variant="outline">
                               {acceptance.source === "login_gate"
@@ -752,7 +769,7 @@ export default function AdminClientProfileSheet({
                             {acceptance.termsVersion && <Badge variant="outline">{acceptance.termsVersion}</Badge>}
                           </div>
                           <span className="text-xs font-medium text-emerald-900">
-                            {formatDate(acceptance.acceptedAt, locale)}
+                            {formatLegalAcceptanceTime(acceptance.acceptedAt, language)} · {isRtl ? ACADEMY_TIME_LABEL_AR : ACADEMY_TIME_LABEL_EN}
                           </span>
                         </div>
                         <div className="mt-3 grid gap-2 sm:grid-cols-2">

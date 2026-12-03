@@ -79,8 +79,11 @@ export function RefundPolicyEn() {
         <li>Misuse of content.</li>
         <li>Sharing content or recommendations with other parties.</li>
         <li>Abuse towards the Academy, its team, or its reputation.</li>
+        <li>Disrupting other students' learning, including repeatedly interrupting live lessons, continuing personal or unrelated discussions after a warning, abusing participants, or making claims the user knows are false in a way that disrupts teaching.</li>
       </ul>
-      <p>No financial obligation on the Academy arises from such termination.</p>
+      <p>Measures are proportionate to the seriousness of the violation and may include suspending or terminating access to the affected service or subscription. Management reviews the incident, records the reason, and provides a warning where appropriate; serious misconduct or protecting participants may require immediate action. A review of the decision may be requested through Support.</p>
+      <p>Educational questions, respectful criticism, good-faith complaints, and exercising legal rights are not, by themselves, violations.</p>
+      <p>Suspension for a substantiated violation does not automatically create a right to a refund, to the extent permitted by law and without affecting any mandatory consumer rights under applicable Palestinian law.</p>
 
       <h2 className="text-xl font-bold text-gray-900">6. Service Interruptions & Modifications</h2>
       <p>Some services may be temporarily interrupted due to:</p>

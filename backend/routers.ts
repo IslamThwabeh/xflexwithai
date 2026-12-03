@@ -2629,7 +2629,10 @@ export const appRouter = router({
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
 
-    termsStatus: authenticatedProcedure.query(async ({ ctx }) => {
+    termsStatus: authenticatedProcedure
+      .input(z.object({ accountId: z.number().int(), loginAt: z.string().max(100) }).optional())
+      .query(async ({ ctx, input }) => {
+      if (input && input.accountId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
       if (ctx.user.id < 0 || ctx.user.isStaff) {
         return {
           gateEnabled: false,
@@ -2648,9 +2651,13 @@ export const appRouter = router({
     acceptTerms: authenticatedProcedure
       .input(z.object({
         accepted: z.literal(true),
+        accountId: z.number().int().positive(),
         termsVersion: z.literal(CURRENT_TERMS_VERSION),
       }))
       .mutation(async ({ ctx, input }) => {
+        // Another tab may have changed the session cookie since this consent
+        // screen rendered. Never record that screen's consent for a new account.
+        if (input.accountId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
         if (ctx.user.id < 0 || ctx.user.isStaff) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Customer terms acceptance is not required" });
         }
@@ -8174,6 +8181,7 @@ export const appRouter = router({
         if (!input.termsAcceptedAt || !isAcceptedCheckoutTermsVersion(input.termsAcceptedVersion)) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'Terms acceptance is required' });
         }
+        await db.requireCurrentLegalDocumentRegistry();
         const intent = await checkoutIntentForUser(ctx.user.id, 'package', input);
         const resumed = await checkoutOperation(() => db.getCheckoutIntentOrder(intent));
         if (resumed) return { ...resumed, checkoutIntentReused: true };
@@ -8994,6 +9002,7 @@ export const appRouter = router({
         if (!isAcceptedCheckoutTermsVersion(input.termsAcceptedVersion)) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'Current Terms acceptance is required.' });
         }
+        await db.requireCurrentLegalDocumentRegistry();
         try {
           const checkoutIntent = await checkoutIntentForUser(ctx.user.id, 'renewal', input);
           return await checkoutOperation(() => db.createPaidRenewalOrder({
@@ -9070,6 +9079,7 @@ export const appRouter = router({
         if (!isAcceptedCheckoutTermsVersion(input.termsAcceptedVersion)) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'Current Terms acceptance is required.' });
         }
+        await db.requireCurrentLegalDocumentRegistry();
         try {
           const checkoutIntent = await checkoutIntentForUser(ctx.user.id, 'copier', input);
           return await checkoutOperation(() => db.createTradeCopierOrder({
@@ -9577,6 +9587,7 @@ export const appRouter = router({
         if (!input.termsAcceptedAt || !isAcceptedCheckoutTermsVersion(input.termsAcceptedVersion)) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'Terms acceptance is required' });
         }
+        await db.requireCurrentLegalDocumentRegistry();
         const intent = await checkoutIntentForUser(ctx.user.id, 'upgrade', input);
         const resumed = await checkoutOperation(() => db.getCheckoutIntentOrder(intent));
         if (resumed) return { ...resumed, checkoutIntentReused: true };
