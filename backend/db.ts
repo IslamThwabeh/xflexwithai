@@ -3,6 +3,8 @@ import { drizzle } from "drizzle-orm/d1";
 import { closeStaleSupportConversations } from './services/support-auto-close.service';
 import { openAiReportCostSql } from './services/openai-cost-report.service';
 import { academyMonthStart } from '../shared/academyLocale';
+import { subscriptionPausePatch, subscriptionResumePatch } from './services/subscription-freeze.service';
+import { applyStandardPackageOperation, claimStandardPackageKey } from './services/standard-package-entitlements.service';
 import { changeSupportAiControl, resumeDueSupportAi, type SupportAiControlInput } from './services/support-ai-control.service';
 import { supportAiReturnIsDue, type SupportAiHoldReason } from '../shared/supportAiControl';
 import { executeRecommendationBatch } from './services/recommendation-integrity.service';
@@ -560,7 +562,7 @@ function getKeyEntitlementDays(
 
 function buildEndDateFromDays(startDate: Date, days: number) {
   const endDate = new Date(startDate);
-  endDate.setDate(endDate.getDate() + days);
+  endDate.setUTCDate(endDate.getUTCDate() + days);
   return endDate;
 }
 
@@ -1119,7 +1121,7 @@ async function getFirstPackageActivationAnchor(userId: number, email: string, fa
 
   const anchor = firstKey?.activatedAt ?? fallbackDate.toISOString();
   await db.update(users).set({ firstPackageActivatedAt: anchor, updatedAt: new Date().toISOString() })
-    .where(eq(users.id, userId));
+    .where(and(eq(users.id, userId),isNull(users.firstPackageActivatedAt)));
   return anchor;
 }
 
@@ -1135,7 +1137,7 @@ async function ensureFirstPackageActivationAnchor(userId: number, activatedAt: s
   if (userRow?.firstPackageActivatedAt) return;
 
   await db.update(users).set({ firstPackageActivatedAt: activatedAt, updatedAt: new Date().toISOString() })
-    .where(eq(users.id, userId));
+    .where(and(eq(users.id, userId),isNull(users.firstPackageActivatedAt)));
 }
 
 async function notifyBlockedPackageKeyActivation(input: {
@@ -4721,7 +4723,7 @@ export async function getActiveRecommendationSubscription(userId: number) {
         eq(recommendationSubscriptions.isActive, true),
         eq(recommendationSubscriptions.isPaused, false),
         eq(recommendationSubscriptions.isPendingActivation, false),
-        sql`${recommendationSubscriptions.endDate} >= ${nowIso}`
+        sql`julianday(${recommendationSubscriptions.endDate}) > julianday(${nowIso})`
       )
     )
     .orderBy(desc(recommendationSubscriptions.endDate))
@@ -4876,17 +4878,10 @@ export async function pauseRecommendationSubscription(id: number, reason?: strin
   const [subscription] = await db.select().from(recommendationSubscriptions).where(eq(recommendationSubscriptions.id, id)).limit(1);
   if (!subscription) throw new Error("Recommendation subscription not found");
 
-  const now = new Date();
-  const remainingDays = getRemainingDaysUntil(subscription.endDate, now);
-
-  await db.update(recommendationSubscriptions).set({
-    isPaused: true,
-    pausedAt: now.toISOString(),
-    pausedReason: reason ?? null,
-    pausedRemainingDays: remainingDays,
-    frozenUntil: frozenUntilDate ? frozenUntilDate.toISOString() : null,
-    updatedAt: now.toISOString(),
-  }).where(eq(recommendationSubscriptions.id, id));
+  const patch = subscriptionPausePatch(subscription, new Date(), reason, frozenUntilDate);
+  if (!patch) return;
+  const changed=await db.update(recommendationSubscriptions).set(patch).where(and(eq(recommendationSubscriptions.id,id),eq(recommendationSubscriptions.isActive,true),eq(recommendationSubscriptions.isPaused,false),eq(recommendationSubscriptions.endDate,subscription.endDate))).returning({id:recommendationSubscriptions.id});
+  if(!changed.length)throw new Error('Subscription changed; refresh and retry the freeze');
 }
 
 export async function resumeRecommendationSubscription(id: number) {
@@ -4896,21 +4891,10 @@ export async function resumeRecommendationSubscription(id: number) {
   const [subscription] = await db.select().from(recommendationSubscriptions).where(eq(recommendationSubscriptions.id, id)).limit(1);
   if (!subscription) throw new Error("Recommendation subscription not found");
 
-  const now = new Date();
-  const remainingDays = normalizePositiveInteger(subscription.pausedRemainingDays) ?? 1;
-  const endDate = buildEndDateFromDays(now, remainingDays);
-
-  await db.update(recommendationSubscriptions).set({
-    isActive: true,
-    isPaused: false,
-    startDate: now.toISOString(),
-    endDate: endDate.toISOString(),
-    pausedAt: null,
-    pausedReason: null,
-    pausedRemainingDays: null,
-    frozenUntil: null,
-    updatedAt: now.toISOString(),
-  }).where(eq(recommendationSubscriptions.id, id));
+  const patch = subscriptionResumePatch(subscription, new Date());
+  if (!patch) return;
+  const changed=await db.update(recommendationSubscriptions).set(patch).where(and(eq(recommendationSubscriptions.id,id),eq(recommendationSubscriptions.isActive,true),eq(recommendationSubscriptions.isPaused,true),eq(recommendationSubscriptions.endDate,subscription.endDate),sql`${recommendationSubscriptions.pausedAt} IS ${subscription.pausedAt}`,sql`${recommendationSubscriptions.pausedRemainingDays} IS ${subscription.pausedRemainingDays}`)).returning({id:recommendationSubscriptions.id});
+  if(!changed.length)throw new Error('Subscription changed; refresh and retry the resume');
 }
 
 export async function freezeUserSubscriptions(userId: number, reason?: string, frozenUntilDays?: number) {
@@ -4921,12 +4905,12 @@ export async function freezeUserSubscriptions(userId: number, reason?: string, f
     : undefined;
   const [lexaiSub] = await db.select({ id: lexaiSubscriptions.id })
     .from(lexaiSubscriptions)
-    .where(and(eq(lexaiSubscriptions.userId, userId), eq(lexaiSubscriptions.isActive, true), eq(lexaiSubscriptions.isPaused, false)))
+    .where(and(eq(lexaiSubscriptions.userId, userId), eq(lexaiSubscriptions.isActive, true), eq(lexaiSubscriptions.isPaused, false),eq(lexaiSubscriptions.isPendingActivation,false),sql`julianday(${lexaiSubscriptions.endDate})>julianday(${new Date().toISOString()})`))
     .limit(1);
   if (lexaiSub) await pauseLexaiSubscription(lexaiSub.id, reason, frozenUntilDate);
   const [recSub] = await db.select({ id: recommendationSubscriptions.id })
     .from(recommendationSubscriptions)
-    .where(and(eq(recommendationSubscriptions.userId, userId), eq(recommendationSubscriptions.isActive, true), eq(recommendationSubscriptions.isPaused, false)))
+    .where(and(eq(recommendationSubscriptions.userId, userId), eq(recommendationSubscriptions.isActive, true), eq(recommendationSubscriptions.isPaused, false),eq(recommendationSubscriptions.isPendingActivation,false),sql`julianday(${recommendationSubscriptions.endDate})>julianday(${new Date().toISOString()})`))
     .limit(1);
   if (recSub) await pauseRecommendationSubscription(recSub.id, reason, frozenUntilDate);
   return { lexaiPaused: !!lexaiSub, recPaused: !!recSub };
@@ -4937,12 +4921,12 @@ export async function unfreezeUserSubscriptions(userId: number) {
   if (!db) throw new Error("Database not available");
   const [lexaiSub] = await db.select({ id: lexaiSubscriptions.id })
     .from(lexaiSubscriptions)
-    .where(and(eq(lexaiSubscriptions.userId, userId), eq(lexaiSubscriptions.isPaused, true)))
+    .where(and(eq(lexaiSubscriptions.userId, userId), eq(lexaiSubscriptions.isPaused, true),eq(lexaiSubscriptions.isActive,true),eq(lexaiSubscriptions.isPendingActivation,false)))
     .limit(1);
   if (lexaiSub) await resumeLexaiSubscription(lexaiSub.id);
   const [recSub] = await db.select({ id: recommendationSubscriptions.id })
     .from(recommendationSubscriptions)
-    .where(and(eq(recommendationSubscriptions.userId, userId), eq(recommendationSubscriptions.isPaused, true)))
+    .where(and(eq(recommendationSubscriptions.userId, userId), eq(recommendationSubscriptions.isPaused, true),eq(recommendationSubscriptions.isActive,true),eq(recommendationSubscriptions.isPendingActivation,false)))
     .limit(1);
   if (recSub) await resumeRecommendationSubscription(recSub.id);
   return { lexaiResumed: !!lexaiSub, recResumed: !!recSub };
@@ -4965,11 +4949,12 @@ export async function processExpiredFreezes(): Promise<{ email: string; name: st
     .from(lexaiSubscriptions)
     .where(and(
       eq(lexaiSubscriptions.isPaused, true),
+      eq(lexaiSubscriptions.isActive,true), eq(lexaiSubscriptions.isPendingActivation,false),
       sql`${lexaiSubscriptions.frozenUntil} IS NOT NULL`,
       sql`${lexaiSubscriptions.frozenUntil} <= ${now}`,
     ));
   for (const sub of expiredLexai) {
-    await resumeLexaiSubscription(sub.id);
+    try {await resumeLexaiSubscription(sub.id);} catch {logger.warn('Frozen LexAI requires review before automatic resume',{subscriptionId:sub.id});continue;}
     const [user] = await db.select({ email: users.email, name: users.name, loginBlockedAt: users.loginBlockedAt })
       .from(users).where(eq(users.id, sub.userId)).limit(1);
     if (user?.email && !user.loginBlockedAt) notified.push({ email: user.email, name: user.name });
@@ -4981,11 +4966,12 @@ export async function processExpiredFreezes(): Promise<{ email: string; name: st
     .from(recommendationSubscriptions)
     .where(and(
       eq(recommendationSubscriptions.isPaused, true),
+      eq(recommendationSubscriptions.isActive,true), eq(recommendationSubscriptions.isPendingActivation,false),
       sql`${recommendationSubscriptions.frozenUntil} IS NOT NULL`,
       sql`${recommendationSubscriptions.frozenUntil} <= ${now}`,
     ));
   for (const sub of expiredRec) {
-    await resumeRecommendationSubscription(sub.id);
+    try {await resumeRecommendationSubscription(sub.id);} catch {logger.warn('Frozen Recommendations require review before automatic resume',{subscriptionId:sub.id});continue;}
     const [user] = await db.select({ email: users.email, name: users.name, loginBlockedAt: users.loginBlockedAt })
       .from(users).where(eq(users.id, sub.userId)).limit(1);
     // Only add once per user (they may have both types)
@@ -9593,6 +9579,10 @@ export async function setRecommendationReaction(messageId: number, userId: numbe
 
 export async function syncUserEntitlementsFromKeys(userId: number, email: string) {
   const normalizedEmail = email.trim().toLowerCase();
+  const operationDb = await getDb();
+  if (!operationDb) throw new Error('Database not available');
+  const pendingOperations = await operationDb.$client.prepare("SELECT key_id FROM standard_package_entitlement_operations WHERE user_id=? AND status='pending' ORDER BY key_id LIMIT 100").bind(userId).all<{key_id:number}>();
+  for (const operation of pendingOperations.results) await applyStandardPackageOperation(operationDb.$client,operation.key_id,userId);
   const packageKeys = await getActivatedPackageKeysByEmail(normalizedEmail);
   const activePackageSubs = await getUserPackageSubscriptions(userId);
   const activePackageIds = new Set(
@@ -10538,11 +10528,21 @@ export async function activatePackageKey(
     messageAr: 'الباقة المرتبطة بالمفتاح غير موجودة.',
   });
 
+  if (key.isUpgrade && key.isRenewal) return fail({keyId:key.id,reason:'inconsistent_key_kind',message:'This key configuration requires support review.',messageAr:'إعدادات هذا المفتاح تحتاج مراجعة الدعم قبل استخدامه.'});
+
   if (key.activatedAt) {
     const keyEmail = (key.email ?? "").trim().toLowerCase();
     if (keyEmail === normalizedEmail) {
       if (userId) {
-        try { await syncUserEntitlementsFromKeys(userId, normalizedEmail); } catch {}
+        try {
+        if (pkg.packageType !== 'live' && await applyStandardPackageOperation(db.$client,key.id,userId)) {
+          // A durable operation is either already complete or safely resumed.
+        } else {
+          await syncUserEntitlementsFromKeys(userId, normalizedEmail);
+        }
+        } catch {
+          return fail({keyId:key.id,reason:'standard_fulfillment_pending',message:'Your key is saved. Activation is incomplete; retry the same key or contact support.',messageAr:'مفتاحك محفوظ، لكن تفعيل الخدمات لم يكتمل. أعد المحاولة بالمفتاح نفسه أو تواصل مع الدعم؛ لا يلزم دفع جديد.'});
+        }
       }
       await audit({ keyId: key.id, outcome: 'success', reason: 'already_activated' });
       return {
@@ -10590,6 +10590,7 @@ export async function activatePackageKey(
 
   if (pkg.packageType !== 'live' && key.expiresAt) {
     const expiresAt = new Date(key.expiresAt);
+    if (!Number.isFinite(expiresAt.getTime())) return fail({keyId:key.id,reason:'invalid_key_expiry',message:'This key expiry requires support review.',messageAr:'تاريخ صلاحية المفتاح يحتاج مراجعة الدعم.'});
     if (!Number.isNaN(expiresAt.getTime()) && expiresAt.getTime() < Date.now()) {
       return fail({
         keyId: key.id,
@@ -10751,6 +10752,7 @@ export async function activatePackageKey(
       currentLexai?.isActive
       && (
         currentLexai.isPendingActivation
+        || (currentLexai.isPaused && ((currentLexai.pausedRemainingDays??0)>0 || (!!currentLexai.pausedAt && new Date(currentLexai.endDate)>new Date(currentLexai.pausedAt))))
         || !currentLexai.endDate
         || new Date(currentLexai.endDate) > new Date()
       )
@@ -10795,7 +10797,13 @@ export async function activatePackageKey(
   // 2. Atomically claim the key. The conditional update prevents two users or
   // two tabs from consuming the same authorization credential concurrently.
   const activatedAt = new Date().toISOString();
-  const [claimedKey] = await db
+  const claimedKey = pkg.packageType !== 'live'
+    ? resolvedUserId
+      ? await claimStandardPackageKey(db.$client,{keyId:key.id,userId:resolvedUserId,packageId:key.packageId,email:normalizedEmail,activatedAt,
+          days:getKeyEntitlementDays(key,normalizePositiveInteger(pkg.renewalPeriodDays)??normalizePositiveInteger(pkg.durationDays)??DEFAULT_KEY_ENTITLEMENT_DAYS),
+          kind:key.isRenewal?'renewal':key.isUpgrade?'upgrade':'fresh'})
+      : null
+    : (await db
     .update(registrationKeys)
     .set({ email: normalizedEmail, activatedAt, isActive: true })
     .where(and(
@@ -10804,7 +10812,7 @@ export async function activatePackageKey(
       isNull(registrationKeys.activatedAt),
       sql`lower(${registrationKeys.email}) = ${normalizedEmail}`,
     ))
-    .returning();
+    .returning())[0];
 
   if (!claimedKey) {
     const [concurrentlyClaimed] = await db.select().from(registrationKeys)
@@ -10849,6 +10857,7 @@ export async function activatePackageKey(
   }
 
   if (resolvedUserId) {
+    try {
     if (pkg.packageType !== 'live') await ensureFirstPackageActivationAnchor(resolvedUserId, activatedAt);
     if (pkg.packageType === 'live') {
       try {
@@ -10886,6 +10895,10 @@ export async function activatePackageKey(
         key.entitlementDays ?? undefined,
         key.orderId ?? undefined,
       );
+    }
+    } catch (error) {
+      if (pkg.packageType==='live') throw error;
+      return fail({keyId:key.id,reason:'standard_fulfillment_pending',message:'Your key is saved. Activation is incomplete; retry the same key or contact support.',messageAr:'مفتاحك محفوظ، لكن تفعيل الخدمات لم يكتمل. أعد المحاولة بالمفتاح نفسه أو تواصل مع الدعم؛ لا يلزم دفع جديد.'});
     }
   }
 
@@ -10956,6 +10969,11 @@ export async function renewPackageEntitlements(
   registrationKeyId?: number,
   entitlementDaysOverride?: number,
 ) {
+  if (registrationKeyId) {
+    const operationDb = await getDb();
+    if (!operationDb) throw new Error('Database not available');
+    if (await applyStandardPackageOperation(operationDb.$client,registrationKeyId,userId)) return;
+  }
   const pkg = await getPackageById(packageId);
   if (!pkg) return;
   const normalizedPackageId = Number(packageId);
@@ -11048,7 +11066,11 @@ export async function renewPackageEntitlements(
     (pkg.includesLexai && currentLexaiBeforeRenewal && !currentLexaiBeforeRenewal.isPendingActivation)
       || (pkg.includesRecommendations && currentRecBeforeRenewal && !currentRecBeforeRenewal.isPendingActivation)
   );
-  const shouldStartTimedServicesNow = readiness.ready || hasExistingServiceHistory || deadlineReached;
+  const shouldStartTimedServicesNow = readiness.ready || hasExistingServiceHistory || deadlineReached
+    || (!currentLexaiBeforeRenewal && !currentRecBeforeRenewal);
+
+  const pendingRenewalDays = (current: LexaiSubscription | RecommendationSubscription | undefined, days: number) =>
+    current?.isPendingActivation ? (current.pendingDurationDays??derivePendingServiceDays({activationAnchorDate:current.startDate,maxActivationDate:current.maxActivationDate,placeholderEndDate:current.endDate,fallbackDays:days})) + days : days;
 
   const getRenewalEndDate = (currentEndDate: string | null, isPendingActivation: boolean | null | undefined, days: number): Date => {
     if (isPendingActivation || !hasExistingServiceHistory) return buildEndDateFromDays(now, days);
@@ -11060,8 +11082,10 @@ export async function renewPackageEntitlements(
   if (pkg.includesLexai) {
     const current = currentLexaiBeforeRenewal;
     if (current) {
-      const newEnd = getRenewalEndDate(current.endDate, current.isPendingActivation, serviceDays.lexaiDays);
+      const days = pendingRenewalDays(current, serviceDays.lexaiDays);
+      const newEnd = getRenewalEndDate(current.endDate, current.isPendingActivation, days);
       await updateLexaiSubscription(current.id, {
+        pendingDurationDays: current.isPendingActivation ? days : null,
         isActive: true,
         isPaused: false,
         pausedAt: null,
@@ -11077,7 +11101,7 @@ export async function renewPackageEntitlements(
         startDate: shouldStartTimedServicesNow && current.isPendingActivation ? nowIso : current.startDate,
         endDate: shouldStartTimedServicesNow
           ? newEnd.toISOString()
-          : buildEndDateFromDays(pendingServiceWindow.activationAnchor, serviceDays.lexaiDays).toISOString(),
+          : buildEndDateFromDays(pendingServiceWindow.activationAnchor, days).toISOString(),
         paymentStatus: "completed",
       });
     } else {
@@ -11113,8 +11137,10 @@ export async function renewPackageEntitlements(
   if (pkg.includesRecommendations) {
     const current = currentRecBeforeRenewal;
     if (current) {
-      const newEnd = getRenewalEndDate(current.endDate, current.isPendingActivation, serviceDays.recommendationDays);
+      const days = pendingRenewalDays(current, serviceDays.recommendationDays);
+      const newEnd = getRenewalEndDate(current.endDate, current.isPendingActivation, days);
       await updateRecommendationSubscription(current.id, {
+        pendingDurationDays: current.isPendingActivation ? days : null,
         isActive: true,
         isPaused: false,
         pausedAt: null,
@@ -11130,7 +11156,7 @@ export async function renewPackageEntitlements(
         startDate: shouldStartTimedServicesNow && current.isPendingActivation ? nowIso : current.startDate,
         endDate: shouldStartTimedServicesNow
           ? newEnd.toISOString()
-          : buildEndDateFromDays(pendingServiceWindow.activationAnchor, serviceDays.recommendationDays).toISOString(),
+          : buildEndDateFromDays(pendingServiceWindow.activationAnchor, days).toISOString(),
         paymentStatus: "completed",
         registrationKeyId: registrationKeyId ?? current.registrationKeyId,
       });
@@ -11180,6 +11206,11 @@ export async function fulfillPackageEntitlements(
   entitlementDaysOverride?: number,
   orderId?: number,
 ) {
+  if (registrationKeyId) {
+    const operationDb = await getDb();
+    if (!operationDb) throw new Error('Database not available');
+    if (await applyStandardPackageOperation(operationDb.$client,registrationKeyId,userId)) return;
+  }
   const pkg = await getPackageById(packageId);
   if (!pkg) return;
   const normalizedPackageId = Number(packageId);
@@ -11385,7 +11416,8 @@ export async function fulfillPackageEntitlements(
     } else {
       if (isRenewalOrUpgrade) {
         // Upgrade: brand new LexAI, activate immediately (e.g. basic→comp)
-        const activationWindow = getImmediateWindow(null, true, serviceDays.lexaiDays);
+        // A new service was never pending under the previous package's deadline.
+        const activationWindow = getImmediateWindow(null, false, serviceDays.lexaiDays);
         await createLexaiSubscription({
           userId,
           isActive: true,
@@ -11486,7 +11518,8 @@ export async function fulfillPackageEntitlements(
       }
     } else {
       if (isRenewalOrUpgrade) {
-        const activationWindow = getImmediateWindow(null, true, serviceDays.recommendationDays);
+        // Only an existing pending subscription can consume its protection window.
+        const activationWindow = getImmediateWindow(null, false, serviceDays.recommendationDays);
         await createRecommendationSubscription({
           userId,
           registrationKeyId: registrationKeyId ?? null,
@@ -12488,7 +12521,7 @@ export async function getUserLexaiSubscription(userId: number) {
       eq(lexaiSubscriptions.isActive, true),
       eq(lexaiSubscriptions.isPaused, false),
       eq(lexaiSubscriptions.isPendingActivation, false),
-      sql`${lexaiSubscriptions.endDate} >= ${nowIso}`
+      sql`julianday(${lexaiSubscriptions.endDate}) > julianday(${nowIso})`
     ))
     .orderBy(desc(lexaiSubscriptions.endDate), desc(lexaiSubscriptions.createdAt))
     .limit(1);
@@ -12573,17 +12606,10 @@ export async function pauseLexaiSubscription(id: number, reason?: string, frozen
   const [subscription] = await db.select().from(lexaiSubscriptions).where(eq(lexaiSubscriptions.id, id)).limit(1);
   if (!subscription) throw new Error("LexAI subscription not found");
 
-  const now = new Date();
-  const remainingDays = getRemainingDaysUntil(subscription.endDate, now);
-
-  await db.update(lexaiSubscriptions).set({
-    isPaused: true,
-    pausedAt: now.toISOString(),
-    pausedReason: reason ?? null,
-    pausedRemainingDays: remainingDays,
-    frozenUntil: frozenUntilDate ? frozenUntilDate.toISOString() : null,
-    updatedAt: now.toISOString(),
-  }).where(eq(lexaiSubscriptions.id, id));
+  const patch = subscriptionPausePatch(subscription, new Date(), reason, frozenUntilDate);
+  if (!patch) return;
+  const changed=await db.update(lexaiSubscriptions).set(patch).where(and(eq(lexaiSubscriptions.id,id),eq(lexaiSubscriptions.isActive,true),eq(lexaiSubscriptions.isPaused,false),eq(lexaiSubscriptions.endDate,subscription.endDate))).returning({id:lexaiSubscriptions.id});
+  if(!changed.length)throw new Error('Subscription changed; refresh and retry the freeze');
 }
 
 export async function resumeLexaiSubscription(id: number) {
@@ -12593,21 +12619,10 @@ export async function resumeLexaiSubscription(id: number) {
   const [subscription] = await db.select().from(lexaiSubscriptions).where(eq(lexaiSubscriptions.id, id)).limit(1);
   if (!subscription) throw new Error("LexAI subscription not found");
 
-  const now = new Date();
-  const remainingDays = normalizePositiveInteger(subscription.pausedRemainingDays) ?? 1;
-  const endDate = buildEndDateFromDays(now, remainingDays);
-
-  await db.update(lexaiSubscriptions).set({
-    isActive: true,
-    isPaused: false,
-    startDate: now.toISOString(),
-    endDate: endDate.toISOString(),
-    pausedAt: null,
-    pausedReason: null,
-    pausedRemainingDays: null,
-    frozenUntil: null,
-    updatedAt: now.toISOString(),
-  }).where(eq(lexaiSubscriptions.id, id));
+  const patch = subscriptionResumePatch(subscription, new Date());
+  if (!patch) return;
+  const changed=await db.update(lexaiSubscriptions).set(patch).where(and(eq(lexaiSubscriptions.id,id),eq(lexaiSubscriptions.isActive,true),eq(lexaiSubscriptions.isPaused,true),eq(lexaiSubscriptions.endDate,subscription.endDate),sql`${lexaiSubscriptions.pausedAt} IS ${subscription.pausedAt}`,sql`${lexaiSubscriptions.pausedRemainingDays} IS ${subscription.pausedRemainingDays}`)).returning({id:lexaiSubscriptions.id});
+  if(!changed.length)throw new Error('Subscription changed; refresh and retry the resume');
 }
 
 export async function incrementLexaiMessageCount(subscriptionId: number) {
@@ -19226,12 +19241,12 @@ export async function activateStudentSubscriptions(
   const pendingLexai = await db
     .select()
     .from(lexaiSubscriptions)
-    .where(and(eq(lexaiSubscriptions.userId, userId), eq(lexaiSubscriptions.isPendingActivation, true)));
+    .where(and(eq(lexaiSubscriptions.userId, userId), eq(lexaiSubscriptions.isPendingActivation, true), eq(lexaiSubscriptions.isActive,true), eq(lexaiSubscriptions.isPaused,false)));
 
   const pendingRec = await db
     .select()
     .from(recommendationSubscriptions)
-    .where(and(eq(recommendationSubscriptions.userId, userId), eq(recommendationSubscriptions.isPendingActivation, true)));
+    .where(and(eq(recommendationSubscriptions.userId, userId), eq(recommendationSubscriptions.isPendingActivation, true), eq(recommendationSubscriptions.isActive,true), eq(recommendationSubscriptions.isPaused,false)));
 
   let legacyAutoActivationWithoutKey = false;
   if (isAutoActivation && (pendingLexai.length > 0 || pendingRec.length > 0)) {
@@ -19269,7 +19284,7 @@ export async function activateStudentSubscriptions(
   const activatedServices: Array<{ name: "LexAI" | "Recommendations"; startDate: string; endDate: string }> = [];
 
   for (const sub of pendingLexai) {
-    const serviceDays = derivePendingServiceDays({
+    const serviceDays = sub.pendingDurationDays ?? derivePendingServiceDays({
       activationAnchorDate: sub.startDate,
       maxActivationDate: sub.maxActivationDate,
       placeholderEndDate: sub.endDate,
@@ -19286,6 +19301,7 @@ export async function activateStudentSubscriptions(
     console.log(`[activateSubs] LexAI id=${sub.id} oldEnd=${sub.endDate} newStart=${startStr} newEnd=${endStr} maxAct=${sub.maxActivationDate}`);
     const updated = await db.update(lexaiSubscriptions).set({
       isPendingActivation: false,
+      pendingDurationDays: null,
       studentActivatedAt: startStr,
       startDate: startStr,
       endDate: endStr,
@@ -19297,12 +19313,14 @@ export async function activateStudentSubscriptions(
     }).where(and(
       eq(lexaiSubscriptions.id, sub.id),
       eq(lexaiSubscriptions.isPendingActivation, true),
+      eq(lexaiSubscriptions.isActive,true), eq(lexaiSubscriptions.isPaused,false),
+      eq(lexaiSubscriptions.endDate,sub.endDate),
     )).returning({ id: lexaiSubscriptions.id });
     if (updated.length) activatedServices.push({ name: "LexAI", startDate: startStr, endDate: endStr });
   }
 
   for (const sub of pendingRec) {
-    const serviceDays = derivePendingServiceDays({
+    const serviceDays = sub.pendingDurationDays ?? derivePendingServiceDays({
       activationAnchorDate: sub.startDate,
       maxActivationDate: sub.maxActivationDate,
       placeholderEndDate: sub.endDate,
@@ -19319,6 +19337,7 @@ export async function activateStudentSubscriptions(
     console.log(`[activateSubs] Rec id=${sub.id} oldEnd=${sub.endDate} newStart=${startStr} newEnd=${endStr} maxAct=${sub.maxActivationDate}`);
     const updated = await db.update(recommendationSubscriptions).set({
       isPendingActivation: false,
+      pendingDurationDays: null,
       studentActivatedAt: startStr,
       startDate: startStr,
       endDate: endStr,
@@ -19330,6 +19349,8 @@ export async function activateStudentSubscriptions(
     }).where(and(
       eq(recommendationSubscriptions.id, sub.id),
       eq(recommendationSubscriptions.isPendingActivation, true),
+      eq(recommendationSubscriptions.isActive,true), eq(recommendationSubscriptions.isPaused,false),
+      eq(recommendationSubscriptions.endDate,sub.endDate),
     )).returning({ id: recommendationSubscriptions.id });
     if (updated.length) activatedServices.push({ name: "Recommendations", startDate: startStr, endDate: endStr });
   }

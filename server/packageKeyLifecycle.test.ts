@@ -47,13 +47,13 @@ describe("package key lifecycle helpers", () => {
     })).toEqual({ allowed: false, reason: "comprehensive_to_basic_active" });
   });
 
-  it("gives basic remaining days to recommendations only on comprehensive upgrade", () => {
+  it("returns only new days because existing time is preserved by stacking", () => {
     expect(getServiceDaysForPackageTransition({
       sourcePackageSlug: "basic",
       targetPackageSlug: "comprehensive",
       keyDays: 30,
       remainingRecommendationDays: 5,
-    })).toEqual({ recommendationDays: 35, lexaiDays: 30 });
+    })).toEqual({ recommendationDays: 30, lexaiDays: 30 });
   });
 
   it("calculates remaining and pending service days", () => {

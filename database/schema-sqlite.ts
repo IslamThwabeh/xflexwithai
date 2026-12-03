@@ -358,6 +358,7 @@ export const lexaiSubscriptions = sqliteTable("lexaiSubscriptions", {
   isActive: integer("isActive", { mode: 'boolean' }).default(true).notNull(),
   isPaused: integer("isPaused", { mode: 'boolean' }).default(false).notNull(),
   isPendingActivation: integer("isPendingActivation", { mode: 'boolean' }).default(false).notNull(),
+  pendingDurationDays: integer("pendingDurationDays"),
   studentActivatedAt: text("studentActivatedAt"),
   maxActivationDate: text("maxActivationDate"),
   activationReason: text("activationReason"),
@@ -451,6 +452,7 @@ export const recommendationSubscriptions = sqliteTable("recommendationSubscripti
   isActive: integer("isActive", { mode: 'boolean' }).default(true).notNull(),
   isPaused: integer("isPaused", { mode: 'boolean' }).default(false).notNull(),
   isPendingActivation: integer("isPendingActivation", { mode: 'boolean' }).default(false).notNull(),
+  pendingDurationDays: integer("pendingDurationDays"),
   studentActivatedAt: text("studentActivatedAt"),
   maxActivationDate: text("maxActivationDate"),
   activationReason: text("activationReason"),
@@ -1898,6 +1900,20 @@ export const packageSubscriptions = sqliteTable("packageSubscriptions", {
 
 export type PackageSubscription = typeof packageSubscriptions.$inferSelect;
 export type InsertPackageSubscription = typeof packageSubscriptions.$inferInsert;
+
+/** Durable application receipts for NEW standard-package redemptions only. */
+export const standardPackageEntitlementOperations = sqliteTable('standard_package_entitlement_operations', {
+  keyId: integer('key_id').primaryKey().references(()=>registrationKeys.id),
+  userId: integer('user_id').notNull().references(()=>users.id),
+  packageId: integer('package_id').notNull().references(()=>packages.id),
+  operationKind: text('operation_kind').notNull(),
+  entitlementDays: integer('entitlement_days').notNull(),
+  status: text('status').notNull().default('pending'),
+  claimedAt: text('claimed_at').notNull(),
+  appliedAt: text('applied_at'),
+  applyToken: text('apply_token'),
+  resultJson: text('result_json'),
+},table=>({pendingIndex:index('idx_standard_package_operations_pending').on(table.userId,table.keyId).where(sql`${table.status}='pending'`)}));
 
 // ============================================================================
 // Events – monthly events (live streams, competitions, offers)

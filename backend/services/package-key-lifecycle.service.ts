@@ -1,3 +1,4 @@
+import {parseStoredUtcTimestamp} from '../../shared/utcTimestamp';
 export type PackageSlug = "basic" | "comprehensive" | string;
 
 export type StudentHistorySnapshot = {
@@ -60,13 +61,13 @@ export function validateRenewalPackageTransition(input: RenewalTransitionInput):
 
 export function addDays(baseDate: Date, days: number) {
   const next = new Date(baseDate);
-  next.setDate(next.getDate() + days);
+  next.setUTCDate(next.getUTCDate() + days);
   return next;
 }
 
 export function getRemainingTimedServiceDays(endDateInput: string | null | undefined, fromDate: Date) {
   if (!endDateInput) return 0;
-  const endDate = new Date(endDateInput);
+  const endDate = new Date(parseStoredUtcTimestamp(endDateInput));
   if (Number.isNaN(endDate.getTime()) || endDate <= fromDate) return 0;
   return Math.ceil((endDate.getTime() - fromDate.getTime()) / (24 * 60 * 60 * 1000));
 }
@@ -77,9 +78,10 @@ export function getServiceDaysForPackageTransition(input: {
   keyDays: number;
   remainingRecommendationDays: number;
 }) {
-  const isBasicToComprehensive = input.sourcePackageSlug === "basic" && input.targetPackageSlug === "comprehensive";
+  // These NEW days are stacked after the existing expiry by the caller.
+  // Adding the remaining balance here would count the same time twice.
   return {
-    recommendationDays: input.keyDays + (isBasicToComprehensive ? Math.max(0, input.remainingRecommendationDays) : 0),
+    recommendationDays: input.keyDays,
     lexaiDays: input.keyDays,
   };
 }
@@ -92,8 +94,8 @@ export function derivePendingServiceDays(input: {
 }) {
   if (!input.maxActivationDate || !input.placeholderEndDate) return input.fallbackDays;
 
-  const maxActivationDate = new Date(input.maxActivationDate);
-  const placeholderEndDate = new Date(input.placeholderEndDate);
+  const maxActivationDate = new Date(parseStoredUtcTimestamp(input.maxActivationDate));
+  const placeholderEndDate = new Date(parseStoredUtcTimestamp(input.placeholderEndDate));
   if (Number.isNaN(maxActivationDate.getTime()) || Number.isNaN(placeholderEndDate.getTime())) {
     return input.fallbackDays;
   }
@@ -102,7 +104,7 @@ export function derivePendingServiceDays(input: {
   const daysFromMaxActivation = Math.ceil((placeholderEndDate.getTime() - maxActivationDate.getTime()) / dayMs);
 
   if (input.activationAnchorDate) {
-    const activationAnchorDate = new Date(input.activationAnchorDate);
+    const activationAnchorDate = new Date(parseStoredUtcTimestamp(input.activationAnchorDate));
     if (!Number.isNaN(activationAnchorDate.getTime())) {
       const daysFromActivationAnchor = Math.ceil((placeholderEndDate.getTime() - activationAnchorDate.getTime()) / dayMs);
 

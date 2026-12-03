@@ -1,6 +1,6 @@
 function addDays(baseDate: Date, days: number) {
   const nextDate = new Date(baseDate);
-  nextDate.setDate(nextDate.getDate() + days);
+  nextDate.setUTCDate(nextDate.getUTCDate() + days);
   return nextDate;
 }
 
