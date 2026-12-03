@@ -32,6 +32,20 @@ export function bindNoticeSql(sql: string, params: unknown[]) {
   return bound;
 }
 
+/** Remote file imports may print progress before their JSON even with --json.
+ * Decode only a complete successful result array; never mistake a banner for
+ * failure and blindly recreate a campaign that was already partially queued. */
+export function parseNoticeWranglerOutput(output: string): any[] {
+  const candidates = [output, ...Array.from(output.matchAll(/^\s*\[/gm), match => output.slice(match.index))];
+  for (const candidate of candidates) {
+    try {
+      const result = JSON.parse(candidate);
+      if (Array.isArray(result) && result.length > 0 && result.every(row => row?.success === true)) return result;
+    } catch { /* Try the next line-start JSON array after progress output. */ }
+  }
+  throw new Error("No successful Wrangler notice result was returned");
+}
+
 export async function runPolicyNotice(mode: "preview" | "enqueue" | "status") {
   const directory = path.resolve("output/policy-update-notice-v4");
   fs.mkdirSync(directory, { recursive: true });
@@ -81,13 +95,7 @@ export async function runPolicyNotice(mode: "preview" | "enqueue" | "status") {
           },
         }
       );
-      const results = JSON.parse(output);
-      if (
-        !Array.isArray(results) ||
-        results.some(result => result.success === false)
-      )
-        throw new Error("D1 notice operation failed");
-      return results;
+      return parseNoticeWranglerOutput(output);
     } catch {
       // Do not echo SQL bodies, recipient addresses, or raw provider/CLI errors.
       throw new Error(

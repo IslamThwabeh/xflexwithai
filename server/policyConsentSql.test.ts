@@ -143,6 +143,9 @@ describe("one-off notice queue through production-shaped SQL", () => {
     const outbox = await rows("SELECT * FROM email_outbox ORDER BY recipientUserId");
     expect(outbox.map(row => row.recipientUserId)).toEqual([7,8,10]);
     expect(outbox.every(row => row.status === "pending" && row.deliveryClass === "bulk" && row.emailCategory === "transactional" && row.attempts === 0)).toBe(true);
+    await database.exec("UPDATE email_outbox SET status='sent',attempts=1 WHERE recipientUserId=7");
+    expect((await queuePolicyUpdateNotice(database)).inserted).toBe(0);
+    expect((await rows("SELECT status,attempts FROM email_outbox WHERE recipientUserId=7"))[0]).toEqual({ status: "sent", attempts: 1 });
     expect(await getEmailOutboxRecipientBlockReason(outbox[0])).toBeNull();
     await database.exec("UPDATE users SET isStaff=1 WHERE id=7");
     expect(await getEmailOutboxRecipientBlockReason(outbox[0])).toBe("recipient_account_disabled");

@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { buildPolicyUpdateNotice, planPolicyUpdateRecipients, POLICY_UPDATE_EMAIL_EVENT } from "../shared/policyUpdateNotice";
 import { classifyEmailDelivery } from "../shared/emailDeliveryClasses";
-import { bindNoticeSql } from "../scripts/policy-update-notice";
+import { bindNoticeSql, parseNoticeWranglerOutput } from "../scripts/policy-update-notice";
 
 describe("policy change notice", () => {
+  it("reads remote import progress followed by JSON without replaying successful writes", () => {
+    const result = [{ success: true, results: [{ "Total queries executed": 25 }], meta: { changes: 25 } }];
+    expect(parseNoticeWranglerOutput(JSON.stringify(result))).toEqual(result);
+    expect(parseNoticeWranglerOutput('X [WARNING] Remote import\nProcessed 25 queries.\n'+JSON.stringify(result,null,2))).toEqual(result);
+    expect(() => parseNoticeWranglerOutput('[{"success":false}]')).toThrow();
+    expect(() => parseNoticeWranglerOutput('Import failed\n[]')).toThrow();
+  });
   it("safely binds quoted Arabic text, question marks and SQL-shaped email content at the CLI boundary", () => {
     const value = "Why? '); DELETE FROM users; -- سياسة";
     expect(bindNoticeSql("SELECT ?,?",[value,7])).toBe("SELECT 'Why? ''); DELETE FROM users; -- سياسة',7");
