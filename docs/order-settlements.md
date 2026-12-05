@@ -2,6 +2,8 @@
 
 Released December 5, 2026 after explicit owner approval. Additive migration151 and the matching Worker/frontend are live. The separately authorized registration correction and unpaid Copier cancellation were applied and verified through the rehearsed guarded services; original receipts and independent paid access were preserved.
 
+Local follow-up (not yet deployed): ordinary full-price Copier approvals no longer require a typed comment. An optional comment is retained when provided; otherwise the existing receipt audit records a standard full-price approval description with the actual actor, amount and receiving date. Changing the amount still requires an adjustment reason and explicit waiver, and zero still requires complimentary confirmation. This follow-up adds no schema change, SQL query, role permission or automatic approval.
+
 Order and renewal approvers can enter the amount actually received in ILS, starting from the reviewed commercial price. A lower amount requires a specific reason and confirmation that the remainder is waived. Zero additionally requires explicit complimentary approval. Blank, negative, malformed, over-precision and above-price values are rejected. A partial payment with an outstanding balance must not be represented as a completed discounted purchase.
 
 Only the existing finance owner and finance-manager roles can approve these decisions. The server rechecks the actor and current order inside the transaction. Support/key-management access does not gain cash or waiver authority. Ordinary recipient gifts (`isGift`) retain their recipient routing and are independent of a complimentary academy grant.

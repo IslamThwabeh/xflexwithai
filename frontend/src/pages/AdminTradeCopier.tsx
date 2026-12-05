@@ -456,6 +456,12 @@ export default function AdminTradeCopier() {
                                 }
                               />
                               <Textarea
+                                aria-label={
+                                  isAr
+                                    ? "تعليق (اختياري)"
+                                    : "Comment (optional)"
+                                }
+                                maxLength={500}
                                 value={draft.rationale}
                                 onChange={event =>
                                   updateDraft(row, {
@@ -464,16 +470,15 @@ export default function AdminTradeCopier() {
                                 }
                                 placeholder={
                                   isAr
-                                    ? "سبب التأكيد"
-                                    : "Confirmation rationale"
+                                    ? "تعليق (اختياري)"
+                                    : "Comment (optional)"
                                 }
                               />
                               <Button
                                 disabled={
                                   !canConfirmRow ||
                                   !decisionReady ||
-                                  confirmPayment.isPending ||
-                                  draft.rationale.trim().length < 5
+                                  confirmPayment.isPending
                                 }
                                 onClick={() =>
                                   confirmPayment.mutate({

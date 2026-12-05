@@ -9123,7 +9123,7 @@ export const appRouter = router({
         paidAt: z.string().datetime().optional(),
         baseAmountIlsMinor: z.number().int().nonnegative().max(1_000_000_000),
         paymentReference: z.string().max(300).nullable().optional(),
-        rationale: z.string().trim().min(5).max(500),
+        rationale: z.string().trim().max(500).default(''),
         adjustmentReason:z.string().trim().max(500).optional(),waiveRemainder:z.boolean().optional(),complimentaryConfirmed:z.boolean().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
@@ -9145,7 +9145,8 @@ export const appRouter = router({
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'Bank-transfer payment evidence must be uploaded before this order can be approved.' });
         }
         const decision={receivedIlsMinor:input.baseAmountIlsMinor,adjustmentReason:input.adjustmentReason,waiveRemainder:input.waiveRemainder,complimentaryConfirmed:input.complimentaryConfirmed};
-        try{validateSettlement(db.TRADE_COPIER_AMOUNT_ILS_MINOR,decision);}catch(error){throw new TRPCError({code:'BAD_REQUEST',message:(error as Error).message});}
+        let settlement: ReturnType<typeof validateSettlement>;
+        try{settlement=validateSettlement(db.TRADE_COPIER_AMOUNT_ILS_MINOR,decision);}catch(error){throw new TRPCError({code:'BAD_REQUEST',message:(error as Error).message});}
         if(input.baseAmountIlsMinor>0&&!input.paidAt)throw new TRPCError({code:'BAD_REQUEST',message:'The actual receiving date is required for a cash payment.'});
         try {
           return await db.confirmTradeCopierPayment({
@@ -9154,7 +9155,9 @@ export const appRouter = router({
             actorId: ctx.admin?.id ?? ctx.user.id,
             paidAt: input.paidAt??new Date().toISOString(),
             paymentReference: input.paymentReference,
-            rationale: input.rationale,
+            // Ordinary full-price approval needs no typed comment. Adjustments
+            // still require their explicit reason/waiver through validateSettlement.
+            rationale: input.rationale || settlement.reason || 'Full-price trade copier payment approved.',
             baseAmountIlsMinor: input.baseAmountIlsMinor,
             decision:input.baseAmountIlsMinor!==db.TRADE_COPIER_AMOUNT_ILS_MINOR?decision:undefined,
           });
