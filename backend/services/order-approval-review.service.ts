@@ -40,6 +40,7 @@ export function orderSnapshotExpression(orderId: number): string {
     isGift,giftEmail,isUpgrade,upgradeFromPackageId,transactionPurpose,termsAcceptedAt,termsAcceptedVersion,createdAt) FROM orders WHERE id=${id}),
     'items',(SELECT json_group_array(json_array(i.id,i.itemType,i.packageId,i.courseId,i.priceAtPurchase,i.currency,i.transactionPurpose,p.slug,p.packageType)) FROM orderItems i LEFT JOIN packages p ON p.id=i.packageId WHERE i.orderId=${id} ORDER BY i.id),
     'keys',(SELECT json_group_array(json_array(id,packageId,isActive,activatedAt,email,entitlementDays,expiresAt)) FROM (SELECT * FROM registrationKeys WHERE orderId=${id} ORDER BY id)),
+    'authorizations',(SELECT json_group_array(json_array(id,authorization_kind)) FROM order_fulfillment_authorizations WHERE order_id=${id}),
     'payments',(SELECT json_group_array(json_array(id,paid_at,payment_reference,transaction_purpose)) FROM (SELECT * FROM order_payment_confirmations WHERE order_id=${id} ORDER BY id)),
     'ledger',(SELECT json_group_array(json_array(id,entry_type,status,amount_minor,currency,base_amount_ils_minor,effective_at,transaction_purpose,reversal_of_entry_id)) FROM (SELECT * FROM financial_ledger_entries WHERE order_id=${id} ORDER BY id)),
     'access',json_array((SELECT count(*) FROM packageSubscriptions WHERE orderId=${id}),(SELECT count(*) FROM live_package_entitlements WHERE orderId=${id}),
@@ -165,7 +166,7 @@ export async function readOrderApprovalReview(
       "The order changed during review. Refresh and retry."
     );
   const recovery =
-    (source.payments?.length ?? 0) > 0 && order.status === "completed";
+    (source.authorizations?.length ?? 0) > 0 && order.status === "completed";
   const candidates = await client
     .prepare(
       `SELECT o.id,o.status,o.createdAt,o.completedAt,o.transactionPurpose,

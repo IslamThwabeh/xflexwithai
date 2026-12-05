@@ -10,15 +10,15 @@ export async function getOrderKeyDeliveryContext(orderId: number) {
     ? order.giftEmail : (await db.getUserById(order.userId))?.email ?? '');
   const items = await db.getOrderItems(orderId);
   const packageIds = [...new Set(items.filter(item => item.itemType === 'package' && item.packageId).map(item => Number(item.packageId)))];
-  const confirmation = order.status === 'completed' ? await db.getOrderPaymentConfirmation(orderId) : null;
+  const confirmation = order.status === 'completed' ? await db.getOrderFulfillmentAuthorization(orderId) : null;
   let blockReason: string | null = null;
-  if (order.status !== 'completed' || !confirmation) blockReason = 'Payment confirmation is required before sending a key.';
+  if (order.status !== 'completed' || !confirmation) blockReason = 'An approved payment or complimentary grant is required before sending a key.';
   else if (!packageIds.length || packageIds.some(id => !keys.some(key => key.packageId === id))) blockReason = 'Key issuance must be completed first.';
   else if (keys.some(key => key.issuanceType !== 'order' || !packageIds.includes(Number(key.packageId))
     || (key.transactionPurpose && key.transactionPurpose !== order.transactionPurpose))) blockReason = 'The key source needs review.';
   else if (!isLikelyValidEmail(recipientEmail) || keys.some(key => normalizeEmailAddress(key.email ?? '') !== recipientEmail)) blockReason = 'The key recipient needs review.';
   else if (keys.some(key => !key.isActive || key.activatedAt || (key.expiresAt && !(Date.parse(key.expiresAt) > Date.now())))) blockReason = 'Only active, unused keys within their redemption deadline can be sent.';
-  return { order, keys, recipientEmail, blockReason };
+  return { order, keys, recipientEmail, blockReason,complimentary:confirmation?.authorization_kind==='complimentary' };
 }
 
 export async function getOrderKeyDeliveryDetails(orderId: number) {
@@ -57,7 +57,7 @@ export async function queueOrderKeyDelivery(orderId: number, resend = false) {
     return pkg?.nameEn || pkg?.nameAr || 'Package';
   }));
   const email = await buildPaymentReceivedEmail(context.recipientEmail, {
-    orderId, packageName: packageNames.join(' / '), activationKeys: context.keys.map(key => key.keyCode),
+    orderId, packageName: packageNames.join(' / '), activationKeys: context.keys.map(key => key.keyCode),complimentary:context.complimentary,
   });
   const user = await db.getUserByEmail(context.recipientEmail);
   const created = await db.enqueueEmailOutbox({

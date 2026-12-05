@@ -184,7 +184,7 @@ describe("audited unpaid order cancellation", () => {
     ["INSERT INTO live_package_entitlements VALUES(1,42,0)", "access_history"],
     ["INSERT INTO packageSubscriptions VALUES(1,42,0)", "access_history"],
     [
-      "INSERT INTO trade_copier_subscriptions VALUES(1,42,'pending_payment')",
+      "INSERT INTO trade_copier_subscriptions(id,order_id,status) VALUES(1,42,'pending_payment')",
       "access_history",
     ],
     [
@@ -285,6 +285,131 @@ describe("audited unpaid order cancellation", () => {
     );
     await expect(cancelReviewedUnpaidOrder(database, request)).rejects.toThrow(
       "audit unavailable"
+    );
+    expect(await snapshot()).toEqual(before);
+  });
+
+  async function pendingCopier() {
+    await database.exec(`UPDATE orders SET transactionPurpose='copier_subscription' WHERE id=42;
+      INSERT INTO trade_copier_subscriptions(id,order_id,status,user_id,updated_at)
+      VALUES(1,42,'pending_payment',7,'${originalTime}');`);
+  }
+
+  it("closes only the unpaid, unlinked Copier request atomically with the order and preserves paid replacement access", async () => {
+    await pendingCopier();
+    await database.exec(`INSERT INTO trade_copier_subscriptions(id,order_id,status,user_id,activated_at)
+      VALUES(2,99,'active',8,'${originalTime}')`);
+    const request = await input();
+    expect(
+      (await readOrderCancellationReview(database, 42, operational)).canCancel
+    ).toBe(true);
+    await cancelReviewedUnpaidOrder(database, request);
+    const first = await snapshot();
+    expect(first.trade_copier_subscriptions).toEqual([
+      expect.objectContaining({
+        id: 1,
+        status: "cancelled",
+        cancelled_at: expect.any(String),
+      }),
+      expect.objectContaining({
+        id: 2,
+        status: "active",
+        activated_at: originalTime,
+      }),
+    ]);
+    expect(first.financial_ledger_entries).toEqual([]);
+    expect(first.order_payment_confirmations).toEqual([]);
+    expect(first.order_status_history).toHaveLength(1);
+    await expect(
+      cancelReviewedUnpaidOrder(database, request)
+    ).resolves.toMatchObject({ idempotent: true });
+    expect(await snapshot()).toEqual(first);
+  });
+
+  it.each([
+    "status='awaiting_external_link'",
+    "status='active'",
+    "status='suspended'",
+    "status='expired'",
+    "status='cancelled'",
+    "user_id=8",
+    "user_id=NULL",
+    "activated_at='2026-11-25'",
+    "starts_at='2026-11-25'",
+    "ends_at='2027-11-25'",
+    "external_linked_at='2026-11-25'",
+    "external_provider='Provider'",
+    "trading_account_ref='Account'",
+    "cancelled_at='2026-11-25'",
+  ])(
+    "blocks unpaid Copier cancellation with actual or ambiguous history: %s",
+    async change => {
+      await pendingCopier();
+      await database.exec(
+        `UPDATE trade_copier_subscriptions SET ${change} WHERE id=1`
+      );
+      const before = await snapshot();
+      expect(
+        (await readOrderCancellationReview(database, 42, operational)).block
+      ).toBe("access_history");
+      await expect(
+        cancelReviewedUnpaidOrder(database, await input())
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(await snapshot()).toEqual(before);
+    }
+  );
+
+  it("still requires finance review for a receipt on an unpaid Copier request", async () => {
+    await pendingCopier();
+    await database.exec(
+      "UPDATE orders SET paymentProofUrl='https://proof.example.test/copier'"
+    );
+    expect(
+      (await readOrderCancellationReview(database, 42, operational)).block
+    ).toBe("finance_review");
+    await cancelReviewedUnpaidOrder(database, await input(finance));
+    expect(
+      (
+        await database
+          .prepare("SELECT status FROM trade_copier_subscriptions WHERE id=1")
+          .first()
+      )?.status
+    ).toBe("cancelled");
+  });
+
+  it.each([
+    "UPDATE trade_copier_subscriptions SET status='active',activated_at='2026-11-25' WHERE id=1",
+    "INSERT INTO order_payment_confirmations VALUES(1,42,'2026-11-25')",
+  ])("rechecks Copier/payment races inside the atomic batch: %s", async sql => {
+    await pendingCopier();
+    const request = await input();
+    const racing = Object.create(database) as D1Database;
+    racing.batch = async statements => {
+      await database.exec(sql);
+      return database.batch(statements);
+    };
+    await expect(
+      cancelReviewedUnpaidOrder(racing, request)
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(
+      (await database.prepare("SELECT status FROM orders WHERE id=42").first())
+        ?.status
+    ).toBe("pending");
+    expect(
+      (await database.prepare("SELECT * FROM order_status_history").all())
+        .results
+    ).toEqual([]);
+  });
+
+  it("rolls back both order and audit if closing the Copier request fails", async () => {
+    await pendingCopier();
+    const request = await input(),
+      before = await snapshot();
+    await database.exec(
+      "CREATE TRIGGER fail_copier_close BEFORE UPDATE ON trade_copier_subscriptions BEGIN SELECT RAISE(ABORT,'copier close unavailable'); END"
+    );
+    await expect(cancelReviewedUnpaidOrder(database, request)).rejects.toThrow(
+      "copier close unavailable"
     );
     expect(await snapshot()).toEqual(before);
   });

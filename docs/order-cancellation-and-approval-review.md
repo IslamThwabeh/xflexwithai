@@ -1,5 +1,13 @@
 # Order cancellation and approval review
 
+## Prepared follow-up: unpaid Copier checkout requests
+
+The December 4 review found that checkout creates a `pending_payment` Copier record before providing access. The ordinary cancellation guard treated that unprovisioned request as service history and blocked cancellation even without a receipt, payment, financial posting or external link. A local follow-up now permits only the same customer's explicitly classified Copier request with no activation, service dates, external provider/account, external link or cancellation history. Cancellation closes the request and order together with the required actor/reason audit; all records remain. Replay requires the matching cancellation history. Paid, activated, linked, mismatched and ambiguous records keep their existing blocks. The review dialog explains that the unpaid Copier request will close and refreshes the Copier cache after success.
+
+The focused validation passed103 cancellation, route, paid-order and Live tests, including race/replay/rollback and preservation of a separate paid Copier record. Final TypeScript, formatting and diff checks passed. This follow-up is **prepared locally, not deployed**. No production order was cancelled, payment reversed or service changed during diagnosis. The prior release described below remains live.
+
+The follow-up is now included in the locally verified received-amount/complimentary release: all 2,136 tests across 285 files pass, with native D1 and restored-copy rehearsals. See [order-settlements.md](order-settlements.md) for the combined validation and pending production-approval status. This does not change the live-release status below.
+
 Released November 30, 2026. Additive migration `147_order_review_and_paid_cancellation.sql`, the Worker and the matching frontend are live. The release did not itself cancel customer orders, correct payments, change keys or send customer messages.
 
 Admins can directly cancel an unused paid package order with a mandatory comment and a reviewed linked order. Support, key managers and finance managers can submit a paid cancellation request for an admin; they do not gain general ledger reversal or paid cancellation authority. Pending requests appear in a bounded, paginated review list. Support can cancel eligible unpaid requests through the existing guarded cancellation service. Receipt-bearing unpaid requests retain their finance review requirements.

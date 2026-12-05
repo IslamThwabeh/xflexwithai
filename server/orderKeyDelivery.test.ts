@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../backend/db', () => ({
   getOrderById: vi.fn(), getOrderActivationKeys: vi.fn(), getUserById: vi.fn(), getOrderItems: vi.fn(),
-  getOrderPaymentConfirmation: vi.fn(), getOrderKeyDelivery: vi.fn(), retryOrderKeyDelivery: vi.fn(),
+  getOrderFulfillmentAuthorization: vi.fn(), getOrderKeyDelivery: vi.fn(), retryOrderKeyDelivery: vi.fn(),
   getPackageById: vi.fn(), getUserByEmail: vi.fn(), enqueueEmailOutbox: vi.fn(), createNotification: vi.fn(),
   getOrderKeyDeliveryDiagnostics: vi.fn(),
 }));
@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.mocked(db.getOrderActivationKeys).mockResolvedValue([{ ...key }] as any);
   vi.mocked(db.getUserById).mockResolvedValue({ email: key.email } as any);
   vi.mocked(db.getOrderItems).mockResolvedValue([{ itemType: 'package', packageId: 1 }] as any);
-  vi.mocked(db.getOrderPaymentConfirmation).mockResolvedValue({ id: 3 } as any);
+  vi.mocked(db.getOrderFulfillmentAuthorization).mockResolvedValue({ id: 3 } as any);
   vi.mocked(db.getOrderKeyDelivery).mockResolvedValue(null);
   vi.mocked(db.getOrderKeyDeliveryDiagnostics).mockResolvedValue({ job: null, email: null });
   vi.mocked(db.getPackageById).mockResolvedValue({ nameEn: 'Basic' } as any);
@@ -35,7 +35,7 @@ describe('durable delivery of existing order keys', () => {
   it('queues the assigned key once in the critical transactional lane', async () => {
     vi.mocked(db.getOrderKeyDelivery).mockResolvedValueOnce(null).mockResolvedValueOnce(delivery);
     expect(await queueOrderKeyDelivery(42)).toEqual({ id: 10, created: true });
-    expect(buildPaymentReceivedEmail).toHaveBeenCalledWith(key.email, { orderId: 42, packageName: 'Basic', activationKeys: ['XFLEX-EXISTING'] });
+    expect(buildPaymentReceivedEmail).toHaveBeenCalledWith(key.email, { orderId: 42, packageName: 'Basic', activationKeys: ['XFLEX-EXISTING'],complimentary:false });
     expect(db.enqueueEmailOutbox).toHaveBeenCalledWith(expect.objectContaining({
       dedupeKey: 'order_key_delivery:42', recipientEmail: key.email, deliveryClass: 'critical', emailCategory: 'transactional',
       metadata: { orderId: 42, orderKeyDelivery: true, keyIds: [8] },
@@ -90,12 +90,12 @@ describe('durable delivery of existing order keys', () => {
 
   it.each(['cancelled', 'refunded', 'awaiting_confirmation'])('does not send keys for %s orders', async status => {
     vi.mocked(db.getOrderById).mockResolvedValue({ ...order, status } as any);
-    await expect(queueOrderKeyDelivery(42)).rejects.toThrow('Payment confirmation');
+    await expect(queueOrderKeyDelivery(42)).rejects.toThrow('An approved payment');
   });
 
   it('does not send historical unconfirmed or partially issued orders', async () => {
-    vi.mocked(db.getOrderPaymentConfirmation).mockResolvedValueOnce(undefined);
-    await expect(queueOrderKeyDelivery(42)).rejects.toThrow('Payment confirmation');
+    vi.mocked(db.getOrderFulfillmentAuthorization).mockResolvedValueOnce(undefined);
+    await expect(queueOrderKeyDelivery(42)).rejects.toThrow('An approved payment');
     vi.mocked(db.getOrderItems).mockResolvedValue([{ itemType: 'package', packageId: 1 }, { itemType: 'package', packageId: 2 }] as any);
     await expect(queueOrderKeyDelivery(42)).rejects.toThrow('issuance');
   });

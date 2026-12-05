@@ -1,3 +1,4 @@
+import {settlementReadSchema} from './fixtures/settlementReadSchema';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
 import { readStudentDirectory } from "../backend/services/student-directory.service";
@@ -72,6 +73,7 @@ beforeEach(() => {
     ),
     "utf8"
   );
+  sqlite.exec(settlementReadSchema);
   sqlite.exec(migration);
   sqlite.exec(migration);
   const insert = sqlite.prepare(

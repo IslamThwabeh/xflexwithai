@@ -20,6 +20,7 @@ export default function ClientPaymentSummary({ summary, language, details = fals
       {summary.orderIds.length > 0 && <div className="flex flex-wrap gap-2">{summary.orderIds.map(id => canOpenOrders ? <a key={id} href={`/admin/orders?orderId=${id}`} className="underline">{ar ? 'طلب' : 'Order'} #{id}</a> : <span key={id}>{ar ? 'طلب' : 'Order'} #{id}</span>)}</div>}
       {summary.keyIds.length > 0 && <div>{ar ? 'مراجع المفاتيح' : 'Key references'}: {summary.keyIds.map(id => `#${id}`).join(', ')}</div>}
       {summary.referencesTruncated && <div>{ar ? 'تُعرض أول ١٠ مراجع فقط لكل نوع' : 'Showing the first 10 references per type'}</div>}
+      {!!summary?.complimentaryOrderCount&&<div>{ar?'طلبات مجانية معتمدة — لا تمثل مبالغ مقبوضة: ':'Approved complimentary orders — no cash received: '}{summary.complimentaryOrderCount}</div>}
       <div className="text-muted-foreground">{ar ? 'هذه الأرقام لا تثبت اكتمال سجل المدفوعات ولا تعني وجود مبلغ مستحق.' : 'Recorded evidence may not cover all historical payments. Review flags do not establish an amount due.'}</div>
       <div className="text-muted-foreground">{ar ? 'آخر قراءة' : 'Read at'}: {new Date(summary.generatedAt).toLocaleString(ar ? 'ar-EG' : 'en-US')}</div>
     </>}

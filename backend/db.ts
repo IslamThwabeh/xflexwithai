@@ -1,5 +1,8 @@
 import { eq, desc, and, or, sql, ne, inArray, notInArray, isNotNull, isNull, gte, lte, lt, gt, like, asc, exists, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import {orderReceivedCashSql} from './services/order-receipts-sql';
+import {approveOrderSettlement,readFulfillmentAuthorization} from './services/order-settlement.service';
+import type {SettlementDecision} from '../shared/orderSettlement';
 import { closeStaleSupportConversations } from './services/support-auto-close.service';
 import { openAiReportCostSql } from './services/openai-cost-report.service';
 import { academyMonthStart } from '../shared/academyLocale';
@@ -62,7 +65,7 @@ import {
   orderStatusHistory, InsertOrderStatusHistory,
   accountAccessAuditLogs, accountRefunds,
   financialRoleAssignmentAudit, financeOwnerAssignments,
-  orderPaymentConfirmations, financialLedgerEntries, financialExpenses, financialExpenseEvents,
+  orderPaymentConfirmations, orderSettlements, financialLedgerEntries, financialExpenses, financialExpenseEvents,
   financialPeriodLocks, financialPeriodLockEvents, financialAdjustmentRequests, financialAdjustmentEvents,
   financialReconciliationItems, financialReconciliationEvents,
   orderRenewalDetails, orderTransactionPurposeEvents,
@@ -10264,7 +10267,7 @@ export async function createOrderActivationKeys(input: {
   if (!isFinancialTransactionPurpose(transactionPurpose) || transactionPurpose === 'legacy_migration') {
     throw new Error('The order must have an explicit commercial transaction purpose before key issuance.');
   }
-  if (!await getOrderPaymentConfirmation(input.order.id, db)) {
+  if (!await getOrderFulfillmentAuthorization(input.order.id, db)) {
     throw new Error('Payment must be confirmed before an order-backed key can be issued.');
   }
   const isRenewalOrder = transactionPurpose === 'renewal';
@@ -13329,6 +13332,8 @@ export async function getClientAccountManagementContext(userId: number) {
       isRenewal: registrationKeys.isRenewal,
       packageId: registrationKeys.packageId,
       orderStatus: orders.status,
+      settledReceivedMinor:sql<number|null>`CASE WHEN EXISTS(SELECT 1 FROM order_settlements WHERE order_id=${registrationKeys.orderId}) THEN ${sql.raw(orderReceivedCashSql('"registrationKeys"."orderId"'))} ELSE NULL END`,
+      settledRefundedMinor:sql<number>`COALESCE((SELECT SUM(amount_ils_agorot) FROM account_refunds WHERE order_id=${registrationKeys.orderId}),0)`,
     }).from(registrationKeys)
       .leftJoin(orders, eq(orders.id, registrationKeys.orderId))
       .where(and(
@@ -13382,7 +13387,7 @@ export async function getClientAccountManagementContext(userId: number) {
         orderStatus: sale.orderStatus ?? null,
         grossIls,
         refundedIls,
-        remainingRefundableIls: Math.max(0, grossIls - refundedIls),
+        remainingRefundableIls: sale.settledReceivedMinor==null?Math.max(0,grossIls-refundedIls):Math.max(0,Number(sale.settledReceivedMinor)-Number(sale.settledRefundedMinor))/100,
       };
     }),
     refunds: refunds.map((refund) => ({
@@ -13453,7 +13458,18 @@ export async function blockClientAccount(input: {
       isRenewal: sale.key.isRenewal,
       isUpgrade: sale.key.isUpgrade,
     });
-    const grossAmountIlsAgorot = Math.round(grossIls * 100);
+    let grossAmountIlsAgorot = Math.round(grossIls * 100);
+    let actualSettledCash:number|null=null;
+    if(sale.key.orderId){
+      const [settlement]=await db.select().from(orderSettlements).where(eq(orderSettlements.orderId,sale.key.orderId)).limit(1);
+      if(settlement){
+        const cash=await db.$client.prepare(`SELECT ${orderReceivedCashSql(String(Number(sale.key.orderId)))} AS amount,
+          COALESCE((SELECT SUM(amount_ils_agorot) FROM account_refunds WHERE order_id=?),0) AS refunded`).bind(sale.key.orderId).first<{amount:number;refunded:number}>();
+        actualSettledCash=Number(cash?.amount??0);
+        grossAmountIlsAgorot=Math.min(grossAmountIlsAgorot,actualSettledCash);
+        if(Math.round(input.refund.amountIls*100)>Math.max(0,actualSettledCash-Number(cash?.refunded??0)))throw new Error('Refund amount exceeds the remaining cash actually received for this order.');
+      }
+    }
     const amountIlsAgorot = Math.round(input.refund.amountIls * 100);
     const [previousRefunds] = await db.select({
       amount: sql<number>`COALESCE(SUM(${accountRefunds.amountIlsAgorot}), 0)`,
@@ -13513,7 +13529,7 @@ export async function blockClientAccount(input: {
         .groupBy(accountRefunds.registrationKeyId);
       const refundMap = new Map(orderRefunds.map((row) => [row.keyId, Number(row.amount)]));
       refundMap.set(sale.key.id, (refundMap.get(sale.key.id) ?? 0) + amountIlsAgorot);
-      const orderIsFullyRefunded = orderSales.length > 0 && orderSales.every((orderSale) => {
+      const orderIsFullyRefunded = actualSettledCash!==null?Array.from(refundMap.values()).reduce((sum,n)=>sum+n,0)>=actualSettledCash:orderSales.length > 0 && orderSales.every((orderSale) => {
         const saleGrossAgorot = Math.round(getPackageKeyPriceIls({
           price: orderSale.price,
           currency: orderSale.currency,
@@ -17402,6 +17418,7 @@ export async function listTradeCopierSubscriptions(input?: {
     status: tradeCopierSubscriptions.status,
     serviceKey: tradeCopierSubscriptions.serviceKey,
     amountIlsMinor: tradeCopierSubscriptions.amountIlsMinor,
+    receivedIlsMinor:sql<number>`${sql.raw(orderReceivedCashSql('"trade_copier_subscriptions"."order_id"'))}`,
     accessDays: tradeCopierSubscriptions.accessDays,
     startsAt: tradeCopierSubscriptions.startsAt,
     endsAt: tradeCopierSubscriptions.endsAt,
@@ -17430,7 +17447,8 @@ export async function confirmTradeCopierPayment(input: ConfirmOrderPaymentInput,
   }
   const subscription = await getTradeCopierSubscriptionByOrderId(input.order.id, db);
   if (!subscription) throw new Error('Trade copier subscription not found for this order.');
-  await confirmOrderPayment(input, db);
+  if(input.decision)await confirmOrderSettlement({...input,decision:input.decision},db);
+  else await confirmOrderPayment(input, db);
   const now = new Date().toISOString();
   const [updated] = await db.update(tradeCopierSubscriptions).set({
     status: subscription.status === 'pending_payment' ? 'awaiting_external_link' : subscription.status,
@@ -17458,6 +17476,8 @@ export async function updateTradeCopierSubscription(input: {
   const nowDate = new Date();
   const now = nowDate.toISOString();
   const status = input.status ?? current.status;
+  const requiresApproval=status==='active'||status==='awaiting_external_link';
+  if(requiresApproval&&!await getOrderFulfillmentAuthorization(current.orderId,db))throw new Error('Approve the payment or complimentary grant before activating or linking this copier request.');
   const updates: Partial<InsertTradeCopierSubscription> = {
     status,
     externalProvider: input.externalProvider === undefined ? current.externalProvider : input.externalProvider?.trim() || null,
@@ -17479,7 +17499,9 @@ export async function updateTradeCopierSubscription(input: {
   }
 
   const [updated] = await db.update(tradeCopierSubscriptions).set(updates)
-    .where(eq(tradeCopierSubscriptions.id, current.id))
+    .where(and(eq(tradeCopierSubscriptions.id, current.id),eq(tradeCopierSubscriptions.updatedAt,current.updatedAt),
+      ...(requiresApproval?[sql`EXISTS(SELECT 1 FROM orders o WHERE o.id=${current.orderId} AND o.status='completed'
+        AND EXISTS(SELECT 1 FROM order_fulfillment_authorizations a WHERE a.order_id=o.id))`]:[])))
     .returning();
   return updated ?? null;
 }
@@ -17894,7 +17916,20 @@ export type ConfirmOrderPaymentInput = {
   rationale: string;
   baseAmountIlsMinor: number;
   approvalGuard?: { sql: string; params: (string | number | null)[] };
+  decision?:SettlementDecision;
 };
+
+export async function getOrderFulfillmentAuthorization(orderId:number,database?:any){
+ const instance=database??await getDb();
+ if(!instance?.$client)return null;
+ return readFulfillmentAuthorization(instance.$client,orderId);
+}
+export async function confirmOrderSettlement(input:ConfirmOrderPaymentInput & {decision:SettlementDecision},database?:any){
+ const instance=database??await getDb();if(!instance?.$client)throw Error('Database not available');
+ const items=await instance.$client.prepare('SELECT i.*,p.slug FROM orderItems i LEFT JOIN packages p ON p.id=i.packageId WHERE i.orderId=?').bind(input.order.id).all();
+ return approveOrderSettlement(instance.$client,{order:input.order,items:items.results,
+  decision:input.decision,rationale:input.rationale,paidAt:input.paidAt,actorType:input.actorType,actorId:input.actorId,approvalGuard:input.approvalGuard});
+}
 
 /**
  * Atomically records the cash event and moves a current order to completed.

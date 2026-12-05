@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../backend/db', () => ({
   claimEmailOutboxBatch: vi.fn(), markEmailOutboxSent: vi.fn(), markEmailOutboxFailed: vi.fn(), markEmailOutboxSkipped: vi.fn(),
   getEmailOutboxRecipientBlockReason: vi.fn(), getOrderById: vi.fn(), getOrderItems: vi.fn(),
-  getOrderActivationKeys: vi.fn(), getUserById: vi.fn(), getOrderPaymentConfirmation: vi.fn(),
+  getOrderActivationKeys: vi.fn(), getUserById: vi.fn(), getOrderFulfillmentAuthorization: vi.fn(),
 }));
 vi.mock('../backend/_core/email', () => ({ sendEmail: vi.fn(), sendAdminNotificationEmail: vi.fn() }));
 import * as db from '../backend/db';
@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.mocked(db.getOrderItems).mockResolvedValue([{ itemType: 'package', packageId: 1 }] as any);
   vi.mocked(db.getOrderActivationKeys).mockResolvedValue([{ ...key }] as any);
   vi.mocked(db.getUserById).mockResolvedValue({ email: key.email } as any);
-  vi.mocked(db.getOrderPaymentConfirmation).mockResolvedValue({ id: 3 } as any);
+  vi.mocked(db.getOrderFulfillmentAuthorization).mockResolvedValue({ id: 3 } as any);
   vi.mocked(sendEmail).mockResolvedValue({ provider: 'zeptomail', attemptedProviders: ['zeptomail'] } as any);
 });
 

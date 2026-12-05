@@ -1,3 +1,4 @@
+import {settlementReadSchema} from './settlementReadSchema';
 import { readFileSync } from 'node:fs';
 import { createLocalD1Database } from '../../backend/_core/localD1';
 
@@ -32,5 +33,6 @@ export async function orderDeliveryDatabase() {
   // A scheduled fixture must actually be due. SQLite's fractional clock may
   // round just ahead of a JavaScript Date captured in the same millisecond.
   await database.exec("UPDATE order_key_delivery_jobs SET next_attempt_at='2026-01-01T00:00:00Z'");
+  await database.exec(settlementReadSchema);
   return database;
 }

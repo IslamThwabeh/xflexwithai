@@ -12,6 +12,7 @@ export const CLIENT_PAYMENT_SOURCE_SQL = {
     reversal_of_entry_id AS reversalOfEntryId
     FROM financial_ledger_entries WHERE status = 'approved' ORDER BY id LIMIT ?`,
   confirmations: `SELECT id, order_id AS orderId FROM order_payment_confirmations ORDER BY id LIMIT ?`,
+  settlements:`SELECT order_id AS orderId,kind,received_ils_minor AS receivedIlsMinor,waived_ils_minor AS waivedIlsMinor FROM order_settlements ORDER BY order_id LIMIT ?`,
   keys: `SELECT id, email, packageId, orderId, price, activatedAt, isActive,
     issuancePurpose, legacyMigrationId FROM registrationKeys ORDER BY id LIMIT ?`,
   refunds: `SELECT id, user_id AS userId, order_id AS orderId FROM account_refunds ORDER BY id LIMIT ?`,
@@ -21,6 +22,7 @@ export const CLIENT_PAYMENT_SOURCE_SQL = {
 
 export type ClientPaymentClient = { id: number; email: string | null };
 export type ClientPaymentSources = {
+  settlements?:Array<{orderId:number;kind:string;receivedIlsMinor:number;waivedIlsMinor:number}>;
   orders: Array<{ id: number; userId: number; status: string; transactionPurpose: string | null; isGift: number }>;
   ledger: Array<{ id: number; entryType: string; status: string; amountMinor: number; orderId: number | null;
     refundId: number | null; keyId: number | null; sourceType: string; sourceReference: string | null; reversalOfEntryId: number | null }>;
@@ -161,8 +163,12 @@ export function buildClientPaymentSummaries(clients: ClientPaymentClient[], sour
     }
   }
   for (const order of sources.orders) {
+    if(sources.settlements?.some(s=>s.orderId===order.id&&s.kind==='complimentary')){
+      const summary=summaries.get(order.userId);if(summary)summary.complimentaryOrderCount=(summary.complimentaryOrderCount??0)+1;
+    }
     if (['paid', 'completed'].includes(order.status) && !paidOrders.has(order.id)
-      && order.transactionPurpose !== 'legacy_migration') {
+      && order.transactionPurpose !== 'legacy_migration'
+      && !sources.settlements?.some(s=>s.orderId===order.id&&['complimentary','legacy_registration'].includes(s.kind))) {
       const summary = summaries.get(order.userId);
       if (summary) summary.historicalOrderCount++;
       flag(order.userId, 'historical_order_without_confirmed_payment', order.id);

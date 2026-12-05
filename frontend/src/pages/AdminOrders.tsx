@@ -1,3 +1,11 @@
+import OrderSettlementFields, {
+  emptySettlementAdjustment,
+} from "@/components/admin/OrderSettlementFields";
+import {
+  parseReceivedIls,
+  validateSettlement,
+  formatSettlementError,
+} from "@shared/orderSettlement";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import {
@@ -29,7 +37,7 @@ import {
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatAdminCurrencyFromIls } from "@/lib/adminCurrency";
 import { formatLocalizedDate } from "@/lib/dateLocale";
-import LegalDocumentLinks from '@/components/LegalDocumentLinks';
+import LegalDocumentLinks from "@/components/LegalDocumentLinks";
 import { formatPaymentMethodLabel } from "@/lib/paymentMethodLabel";
 import { trpc } from "@/lib/trpc";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -177,6 +185,13 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
       }
     >
   >({});
+  const [settlementAdjustment, setSettlementAdjustment] = useState(
+    emptySettlementAdjustment
+  );
+  useEffect(
+    () => setSettlementAdjustment(emptySettlementAdjustment),
+    [issueOrder?.id]
+  );
   const [financialPayment, setFinancialPayment] = useState({
     paidAt: "",
     baseAmountIls: "",
@@ -289,14 +304,14 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
         )
           toast.warning(
             language === "ar"
-              ? "تم تأكيد الدفع والمفتاح جاهز، لكن إحدى قنوات التسليم تحتاج متابعة. راجع البريد والدعم داخل الطلب."
-              : "Payment confirmed and key ready, but a delivery channel needs attention. Check email and support in this order."
+              ? "تم اعتماد الطلب والمفتاح جاهز، لكن إحدى قنوات التسليم تحتاج متابعة. راجع البريد والدعم داخل الطلب."
+              : "Order approved and key ready, but a delivery channel needs attention. Check email and support in this order."
           );
         else
           toast.success(
             language === "ar"
-              ? "تم تأكيد الدفع وحفظ المفتاح في الدعم وجدولة بريده. راجع حالة التسليم داخل الطلب."
-              : "Payment confirmed. Key saved in support and email queued. Delivery status is shown in this order."
+              ? "تم اعتماد الطلب وحفظ المفتاح في الدعم وجدولة بريده. راجع حالة التسليم داخل الطلب."
+              : "Order approved. Key saved in support and email queued. Delivery status is shown in this order."
           );
         setIssueOrder(null);
         setKeyConfigurations({});
@@ -313,7 +328,8 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
       if (
         error.message.startsWith(
           "Payment is confirmed, but key issuance needs a safe retry"
-        )
+        ) ||
+        error.message.startsWith("Complimentary approval is saved")
       ) {
         // This response is sent only after the immutable confirmation exists.
         // The dialog owns a snapshot, so invalidating the list alone leaves its
@@ -323,7 +339,11 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
             ? {
                 ...current,
                 status: "completed",
-                fulfillment: { ...current.fulfillment, paymentConfirmed: true },
+                fulfillment: {
+                  ...current.fulfillment,
+                  paymentConfirmed: !error.message.startsWith("Complimentary"),
+                  fulfillmentAuthorized: true,
+                },
               }
             : current
         );
@@ -598,17 +618,16 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
       return;
     }
     const paidAt = parseApprovalDateTime(financialPayment.paidAt);
-    const baseAmountIlsMinor = Math.round(
-      Number(financialPayment.baseAmountIls) * 100
-    );
+    const baseAmountIlsMinor = parseReceivedIls(financialPayment.baseAmountIls);
     const isRetry =
-      issueOrder.fulfillment?.paymentConfirmed === true &&
+      (issueOrder.fulfillment?.fulfillmentAuthorized === true ||
+        issueOrder.fulfillment?.paymentConfirmed === true) &&
       issueOrder.status === "completed";
     if (
       !isRetry &&
-      (Number.isNaN(paidAt.getTime()) ||
+      ((baseAmountIlsMinor > 0 && Number.isNaN(paidAt.getTime())) ||
         !Number.isSafeInteger(baseAmountIlsMinor) ||
-        baseAmountIlsMinor <= 0 ||
+        baseAmountIlsMinor < 0 ||
         financialPayment.rationale.trim().length < 5)
     ) {
       toast.error(
@@ -619,6 +638,17 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
       return;
     }
     if (!isRetry && !approvalReview) return;
+    if (!isRetry) {
+      try {
+        validateSettlement(
+          Math.round(Number(issueOrder.displayTotalIls) * 100),
+          { receivedIlsMinor: baseAmountIlsMinor, ...settlementAdjustment }
+        );
+      } catch (error) {
+        toast.error(formatSettlementError((error as Error).message, language));
+        return;
+      }
+    }
     await updateMutation
       .mutateAsync({
         orderId: issueOrder.id,
@@ -628,9 +658,10 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
         financialPayment: isRetry
           ? undefined
           : {
-              paidAt: paidAt.toISOString(),
+              paidAt: baseAmountIlsMinor > 0 ? paidAt.toISOString() : undefined,
               baseAmountIlsMinor,
               rationale: financialPayment.rationale.trim(),
+              ...settlementAdjustment,
             },
       })
       .catch(() => undefined);
@@ -638,8 +669,29 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
 
   const approvalBusy = uploadingProof || updateMutation.isPending;
   const retryIssuance =
-    issueOrder?.fulfillment?.paymentConfirmed === true &&
+    (issueOrder?.fulfillment?.fulfillmentAuthorized === true ||
+      issueOrder?.fulfillment?.paymentConfirmed === true) &&
     issueOrder?.status === "completed";
+  const settlementReady =
+    retryIssuance ||
+    (() => {
+      try {
+        const amount = parseReceivedIls(financialPayment.baseAmountIls);
+        validateSettlement(
+          Math.round(Number(issueOrder?.displayTotalIls) * 100),
+          { receivedIlsMinor: amount, ...settlementAdjustment }
+        );
+        return (
+          financialPayment.rationale.trim().length >= 5 &&
+          (amount === 0 ||
+            !Number.isNaN(
+              parseApprovalDateTime(financialPayment.paidAt).getTime()
+            ))
+        );
+      } catch {
+        return false;
+      }
+    })();
   const liveOnlyApproval =
     !!issueOrder?.packageItems?.length &&
     issueOrder.packageItems.every((item: any) => item.packageType === "live");
@@ -848,12 +900,35 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                             variant="outline"
                             className="text-xs text-blue-700 border-blue-300"
                           >
-                            {purposeLabels[order.transactionPurpose]?.[
-                              language
-                            ] || order.transactionPurpose}
+                            {order.fulfillment?.settlement?.kind ===
+                            "complimentary"
+                              ? language === "ar"
+                                ? "منحة مجانية معتمدة"
+                                : "Approved complimentary grant"
+                              : order.fulfillment?.settlement?.kind ===
+                                  "legacy_registration"
+                                ? language === "ar"
+                                  ? "تسجيل حساب قديم — بدون دفعة"
+                                  : "Legacy account setup — no payment"
+                                : purposeLabels[order.transactionPurpose]?.[
+                                    language
+                                  ] || order.transactionPurpose}
                           </Badge>
                         )}
                       </div>
+                      {order.fulfillment?.settlement && (
+                        <p className="text-xs text-emerald-800">
+                          {language === "ar"
+                            ? "المبلغ المستلم فعليًا: "
+                            : "Actually received: "}
+                          {(
+                            Number(
+                              order.fulfillment.settlement.receivedIlsMinor
+                            ) / 100
+                          ).toFixed(2)}{" "}
+                          ₪
+                        </p>
+                      )}
                       <p className="mb-1 text-sm font-semibold text-slate-800">
                         {order.packageItems
                           ?.map((item: any) =>
@@ -1173,7 +1248,10 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                                   {order.termsAcceptedUserAgent || "—"}
                                 </span>
                               </div>
-                              <LegalDocumentLinks version={order.termsAcceptedVersion} language={language} />
+                              <LegalDocumentLinks
+                                version={order.termsAcceptedVersion}
+                                language={language}
+                              />
                             </div>
                           ) : (
                             <p className="text-sm text-amber-800">
@@ -1524,7 +1602,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
             <Input
               id="retire-paid"
               type="number"
-              min="0.01"
+              min="0"
               step="0.01"
               value={retireDraft.paidIls}
               onChange={event =>
@@ -1672,53 +1750,59 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                   <div>
                     <p className="font-semibold text-emerald-950">
                       {language === "ar"
-                        ? "بيانات تأكيد الدفع"
-                        : "Payment confirmation details"}
+                        ? "اعتماد الطلب والمبلغ المستلم"
+                        : "Order approval and actual amount received"}
                     </p>
                     <p className="text-xs text-emerald-800">
                       {language === "ar"
-                        ? "يُسجّل الدخل في تاريخ تأكيد الدفع، وليس عند استخدام المفتاح أو تفعيله."
-                        : "Income is recorded on confirmed payment date, not on key issuance or activation."}
+                        ? "يُسجّل فقط المبلغ المستلم فعليًا. اعتماد الهدية المجانية لا ينشئ دفعة مالية."
+                        : "Only money actually received is recorded as income. Complimentary approvals create no cash receipt."}
                     </p>
                   </div>
                   <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                    <div className="min-w-0 space-y-2">
-                      <Label htmlFor="approval-paid-at">
-                        {language === "ar"
-                          ? "تاريخ ووقت تأكيد الدفع *"
-                          : "Confirmed payment date/time *"}
-                      </Label>
-                      <Input
-                        id="approval-paid-at"
-                        className="block h-11 min-w-0 max-w-full [&::-webkit-date-and-time-value]:min-w-0"
-                        dir="ltr"
-                        type="datetime-local"
-                        value={financialPayment.paidAt}
-                        onChange={event =>
-                          setFinancialPayment(current => ({
-                            ...current,
-                            paidAt: event.target.value,
-                          }))
-                        }
-                      />
-                      <p className="text-xs text-emerald-800">
-                        {language === "ar"
-                          ? ACADEMY_TIME_LABEL_AR
-                          : ACADEMY_TIME_LABEL_EN}
-                      </p>
-                    </div>
+                    {parseReceivedIls(financialPayment.baseAmountIls) !== 0 && (
+                      <div className="min-w-0 space-y-2">
+                        <Label htmlFor="approval-paid-at">
+                          {language === "ar"
+                            ? "تاريخ ووقت تأكيد الدفع *"
+                            : "Confirmed payment date/time *"}
+                        </Label>
+                        <Input
+                          id="approval-paid-at"
+                          disabled={
+                            parseReceivedIls(financialPayment.baseAmountIls) ===
+                            0
+                          }
+                          className="block h-11 min-w-0 max-w-full [&::-webkit-date-and-time-value]:min-w-0"
+                          dir="ltr"
+                          type="datetime-local"
+                          value={financialPayment.paidAt}
+                          onChange={event =>
+                            setFinancialPayment(current => ({
+                              ...current,
+                              paidAt: event.target.value,
+                            }))
+                          }
+                        />
+                        <p className="text-xs text-emerald-800">
+                          {language === "ar"
+                            ? ACADEMY_TIME_LABEL_AR
+                            : ACADEMY_TIME_LABEL_EN}
+                        </p>
+                      </div>
+                    )}
                     <div className="min-w-0 space-y-2">
                       <Label htmlFor="approval-amount">
                         {language === "ar"
-                          ? "المبلغ المؤكد بالشيكل *"
-                          : "Confirmed ILS amount *"}
+                          ? "المبلغ المستلم فعليًا بالشيكل (0 للهدية) *"
+                          : "Actually received ILS amount (0 for complimentary) *"}
                       </Label>
                       <Input
                         id="approval-amount"
                         className="h-11"
                         dir="ltr"
                         type="number"
-                        min="0.01"
+                        min="0"
                         step="0.01"
                         inputMode="decimal"
                         value={financialPayment.baseAmountIls}
@@ -1742,10 +1826,20 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                       </p>
                     )}
                   <div className="space-y-2">
+                    <OrderSettlementFields
+                      quote={Math.round(
+                        Number(issueOrder?.displayTotalIls) * 100
+                      )}
+                      received={parseReceivedIls(
+                        financialPayment.baseAmountIls
+                      )}
+                      value={settlementAdjustment}
+                      onChange={setSettlementAdjustment}
+                    />
                     <Label htmlFor="approval-rationale">
                       {language === "ar"
-                        ? "سبب اعتماد الدفع *"
-                        : "Payment-approval rationale *"}
+                        ? "سبب اعتماد الطلب *"
+                        : "Order approval rationale *"}
                     </Label>
                     <Textarea
                       id="approval-rationale"
@@ -1760,8 +1854,8 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                       }
                       placeholder={
                         language === "ar"
-                          ? "وضح كيف تحققت من وصول الدفع، سواء أرفقت إيصالاً أم لا."
-                          : "Explain how you verified payment, with or without an attached receipt."
+                          ? "وضح أساس اعتماد الطلب والمبلغ المستلم أو سبب الهدية."
+                          : "Explain the approval, actual cash received, or complimentary grant."
                       }
                     />
                   </div>
@@ -2000,6 +2094,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                 className="h-auto min-h-11 whitespace-normal text-center"
                 disabled={
                   approvalBusy ||
+                  !settlementReady ||
                   (!retryIssuance && !approvalReview) ||
                   !!proofError ||
                   !(issueOrder?.packageItems ?? []).length
@@ -2017,8 +2112,8 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                       ? "إعادة محاولة إصدار المفتاح"
                       : "Retry key issuance"
                     : language === "ar"
-                      ? "تأكيد الدفع وإرسال المفتاح"
-                      : "Confirm payment and send key"}
+                      ? "اعتماد الطلب وإرسال المفتاح"
+                      : "Approve order and send key"}
               </Button>
             </DialogFooter>
           </DialogContent>

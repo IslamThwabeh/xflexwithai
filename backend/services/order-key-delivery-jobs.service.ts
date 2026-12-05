@@ -26,7 +26,7 @@ export async function ensureOrderDeliveryJob(database: D1Database, orderId: numb
   const now = new Date().toISOString();
   await database.prepare(`INSERT OR IGNORE INTO order_key_delivery_jobs(order_id,next_attempt_at,created_at,updated_at)
     SELECT id,?,?,? FROM orders WHERE id=? AND status='completed'
-      AND EXISTS(SELECT 1 FROM order_payment_confirmations WHERE order_id=orders.id)
+      AND EXISTS(SELECT 1 FROM order_fulfillment_authorizations WHERE order_id=orders.id)
       AND EXISTS(SELECT 1 FROM registrationKeys WHERE orderId=orders.id AND packageId IS NOT NULL)`)
     .bind(now, now, now, orderId).run();
 }
@@ -64,7 +64,7 @@ export async function saveOrderKeySupportMessage(database: D1Database, input: {
   const now = new Date().toISOString();
   // Recheck ownership, payment, complete issuance and every key INSIDE the write
   // transaction; a cancellation/reassignment between the read and write loses.
-  const eligible = `EXISTS(SELECT 1 FROM orders o JOIN order_payment_confirmations p ON p.order_id=o.id
+  const eligible = `EXISTS(SELECT 1 FROM orders o JOIN order_fulfillment_authorizations p ON p.order_id=o.id
     JOIN users u ON u.id=? WHERE o.id=? AND o.status='completed' AND lower(trim(u.email))=?
       AND ((coalesce(o.isGift,0)=0 AND o.userId=u.id) OR (o.isGift=1 AND lower(trim(o.giftEmail))=lower(trim(u.email))))
       AND (SELECT count(*) FROM registrationKeys k WHERE k.orderId=o.id)=json_array_length(?)

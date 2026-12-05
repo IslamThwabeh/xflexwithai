@@ -1,3 +1,4 @@
+import {settlementReadSchema} from './fixtures/settlementReadSchema';
 import { afterEach, describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
@@ -22,6 +23,10 @@ const key = (id: number, orderId: number | null = null, activatedAt: string | nu
 const summary = (sources: ClientPaymentSources, userId = 50) => buildClientPaymentSummaries(clients, sources).summaries.get(userId)!;
 
 describe('client payment evidence', () => {
+  it('reports an authorized free order separately without inventing cash or a missing-payment warning',()=>{
+    const data=empty();data.orders.push(order());data.settlements=[{orderId:109,kind:'complimentary',receivedIlsMinor:0,waivedIlsMinor:35000}];
+    const result=summary(data);expect(result.netPaidMinor).toBe(0);expect(result.receiptCount).toBe(0);expect(result.complimentaryOrderCount).toBe(1);expect(result.reasons).toEqual([]);
+  });
   it('supports disabling the new reporting reads with the emergency flag', () => {
     const previous = process.env.CLIENT_PAYMENT_SUMMARIES_ENABLED;
     try {
@@ -128,6 +133,7 @@ function sqlFixture() {
       issuancePurpose TEXT DEFAULT 'legacy');
     CREATE TABLE account_refunds (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, order_id INTEGER);
   `);
+  sqlite.exec(settlementReadSchema);
   for (const name of ['106_financial_management_foundation', '107_financial_payment_confirmation_guard', '108_financial_ledger_source_idempotency',
     '111_financial_reporting_indexes', '112_financial_controls', '113_historical_financial_reconciliation', '114_financial_transaction_purpose_and_legacy_migration']) {
     sqlite.exec(readFileSync(new URL(`../database/migrations/${name}.sql`, import.meta.url), 'utf8'));

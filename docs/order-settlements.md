@@ -1,0 +1,27 @@
+# Actual received amounts and complimentary approvals
+
+Status: implemented locally; production approval is pending. Migration151 and the matching Worker/frontend must be released together. Existing production records are unchanged by this local work.
+
+Order and renewal approvers can enter the amount actually received in ILS, starting from the reviewed commercial price. A lower amount requires a specific reason and confirmation that the remainder is waived. Zero additionally requires explicit complimentary approval. Blank, negative, malformed, over-precision and above-price values are rejected. A partial payment with an outstanding balance must not be represented as a completed discounted purchase.
+
+Only the existing finance owner and finance-manager roles can approve these decisions. The server rechecks the actor and current order inside the transaction. Support/key-management access does not gain cash or waiver authority. Ordinary recipient gifts (`isGift`) retain their recipient routing and are independent of a complimentary academy grant.
+
+Positive amounts produce a receipt and ledger posting for the money actually received. A free grant creates an immutable noncash authorization, with the quoted/received/waived amounts, actor, reason, source time and decision fingerprint. It creates no fabricated payment confirmation or zero-value cash receipt. Existing full-price payment behavior remains compatible. Quoted invoice/source records and legal acceptance evidence are preserved.
+
+Completion, durable key recovery, email/support delivery and entitlement issuance recognize explicit noncash authorization. Free messages say complimentary approval rather than payment received. The approved service duration remains unchanged by the amount collected. Existing per-key pending/applied operations preserve paid and gift days exactly once, including retry, frozen/pending balances and interrupted fulfillment. New gift approvals cannot be followed by a stale cash confirmation.
+
+Finance reports and customer paid totals continue to use actual cash and its correction lineage. Complimentary counts are separate operational evidence. The Copier page uses recorded receipts rather than summing listed subscription prices. Refund limits use actual receipts; gifts have no cash to refund, and discounted purchases cannot refund the catalogue price. A database guard rechecks available cash against earlier refunds inside the write transaction.
+
+The read-only subscription workflow detects whether151 is deployed before requesting settlement evidence. A documented free approval is not flagged as missing cash. Invalid or conflicting authorization/payment evidence and incomplete schema rollout remain findings. The reusable new-chat prompt is in [subscription-review-workflow.md](subscription-review-workflow.md).
+
+The combined follow-up includes cancellation of unprovisioned unpaid Copier requests; provisioned, paid, linked or ambiguous access remains blocked. See [order-cancellation-and-approval-review.md](order-cancellation-and-approval-review.md).
+
+Copier activation and external-linking transitions also require saved cash or complimentary approval and a completed order, checked again during the update. Changing a status through the operational editor cannot substitute for financial approval.
+
+The owner-authorized legacy-registration correction is rehearsed separately: append an exact reversal, preserve original receipt/payment evidence, record a nonfinancial disposition and close only the unused source key. No new package access or cash movement is created. This is a correction, not a gift approval or refund. The original period and its lock policy remain authoritative. Production customer identifiers and recovery evidence remain private.
+
+Validation covers full/discounted/free decisions, required evidence, amount parsing, owner/manager versus Support boundaries, revoked authority, stale sources, payment races, rollback, immutable/replayed decisions, receipt/refund totals, actual-key duration and bilingual mobile dialogs. Private evidence and the source/artifact seal are under `output/received-amount-2026-12-04/`; database rehearsals stay under Git-ignored `backups/production/`.
+
+Final local verification on December 4 passed all 2,136 tests across 285 files, TypeScript, frontend/server/Worker builds, SEO/privacy checks and Worker deployment dry run. The review tooling passed 20 synthetic checks and one restoration test. A restored production-copy rehearsal verified the registration reversal, unpaid Copier closure, preserved independent paid Copier record, a zero-cash 30-day renewal applied once, and the Copier activation approval guard. A separate local Cloudflare workerd/D1 rehearsal passed against 595 saved production schema objects. Isolated browser tests intercepted writes and verified required gift evidence, zero-cash renewal/Copier payloads and Arabic/English dialogs at 320, 390 and 1440 pixels. These are local checks, not signed-in production business actions or physical-device tests.
+
+Production release requires the owner's explicit approval. Before applying only migration151 and the matching Worker/Pages artifacts, refresh production source/schema checks and recovery evidence. Recheck each separately authorized customer correction against its current cash, access and lock state. Retain additive schema, receipt/audit and entitlement-operation evidence during recovery; never restore the earlier database over newer customer activity.

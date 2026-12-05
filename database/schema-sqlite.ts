@@ -1396,6 +1396,13 @@ export const orderPaymentConfirmations = sqliteTable("order_payment_confirmation
 export type OrderPaymentConfirmation = typeof orderPaymentConfirmations.$inferSelect;
 export type InsertOrderPaymentConfirmation = typeof orderPaymentConfirmations.$inferInsert;
 
+export const orderSettlements=sqliteTable('order_settlements',{
+ orderId:integer('order_id').primaryKey(),userId:integer('user_id').notNull(),recipientEmail:text('recipient_email').notNull(),
+ kind:text('kind').notNull(),quotedIlsMinor:integer('quoted_ils_minor').notNull(),receivedIlsMinor:integer('received_ils_minor').notNull(),
+ waivedIlsMinor:integer('waived_ils_minor').notNull(),reason:text('reason').notNull(),actorType:text('actor_type').notNull(),actorId:integer('actor_id').notNull(),
+ approvedAt:text('approved_at').notNull(),sourceUpdatedAt:text('source_updated_at').notNull(),decisionHash:text('decision_hash').notNull(),reversalLedgerId:integer('reversal_ledger_id'),
+});
+
 /**
  * Account-level, versioned legal acceptance evidence. This closes the gap
  * where a client can receive an entitlement outside the checkout flow.

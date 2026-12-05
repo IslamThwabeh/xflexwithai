@@ -60,6 +60,12 @@ jspm_packages/
 # TypeScript cache
 *.tsbuildinfo
 
+# Python verification cache
+__pycache__/
+
+# Python verification cache
+__pycache__/
+
 # Optional npm cache directory
 .npm
 
@@ -118,6 +124,7 @@ artifacts-courses-1920.png
 *.sqlite
 *.sqlite3
 backups/*.sql
+/backups/production/
 
 # Generated student document artifacts
 scripts/generated/student-documents/pdf/

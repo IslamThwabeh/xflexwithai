@@ -1,3 +1,4 @@
+import {ORDER_GIFT_ISSUANCE_PENDING_MESSAGE} from '../shared/orderApprovalErrors';
 import { getBrokerProofPrompt } from './services/broker-proof-prompt.service';
 import { ACADEMY_AI_MODEL } from './_core/openaiModels';
 import { CLIENT_PAYMENT_SUMMARY_ROLES, CLIENT_REPORT_ROLES } from '../shared/clientPaymentSummary';
@@ -56,6 +57,7 @@ import { protectRecommendationAuthors } from "./services/recommendation-privacy.
 import { parseDraftWithDiagnostics, recordParserSubmission, listParserDiagnostics } from "./services/recommendation-parser-diagnostics.service";
 import { retireReplacedLiveOrder, getRenewalCreditBalances, findRetiredOrder } from "./services/live-order-retirement.service";
 import { cancelReviewedUnpaidOrder, readOrderCancellationReview, readOrderStatusHistory, OrderCancellationError } from './services/order-cancellation.service';
+import {validateSettlement,type SettlementDecision} from '../shared/orderSettlement';
 import { OrderReviewError, readOrderApprovalReview, approvalReviewGuard, type ReviewStatement } from './services/order-approval-review.service';
 import { readPaidCancellation, applyPaidCancellation, requestPaidCancellation } from './services/paid-order-cancellation.service';
 import { CheckoutIntentError } from './services/checkout-intent.service';
@@ -8622,9 +8624,12 @@ export const appRouter = router({
         approvalReview: z.object({version:z.string().regex(/^[a-f0-9]{64}$/),acknowledged:z.boolean(),comment:z.string().trim().max(1000)}).strict().optional(),
         cancellationReview: z.object({ confirmed: z.literal(true), version: orderCancellationVersion }).strict().optional(),
         financialPayment: z.object({
-          paidAt: z.string().datetime(),
-          baseAmountIlsMinor: z.number().int().positive().max(1_000_000_000),
+          paidAt: z.string().datetime().optional(),
+          baseAmountIlsMinor: z.number().int().nonnegative().max(1_000_000_000),
           rationale: z.string().trim().min(5).max(500),
+          adjustmentReason:z.string().trim().max(500).optional(),
+          waiveRemainder:z.boolean().optional(),
+          complimentaryConfirmed:z.boolean().optional(),
         }).optional(),
         keyConfigurations: z.array(z.object({
           packageId: z.number().int().positive(),
@@ -8664,6 +8669,7 @@ export const appRouter = router({
         let keyDeliveryQueued: boolean | null = null;
         let keySupportDelivered: boolean | null = null;
         let approvalGuard: ReviewStatement | undefined;
+        let settlementDecision:SettlementDecision|undefined;
 
         // Financial confirmation is persisted before the email-bound
         // entitlement credential. Redemption remains operational only.
@@ -8678,7 +8684,7 @@ export const appRouter = router({
           }
           // Never turn a historical completed order into revenue merely because
           // someone revisits it. Those rows are handled through reconciliation.
-          const existingConfirmation = await db.getOrderPaymentConfirmation(order.id);
+          const existingConfirmation = await db.getOrderFulfillmentAuthorization(order.id);
           preserveExistingKeys = !!existingConfirmation;
           if (order.status === 'completed' && !existingConfirmation) {
             throw new TRPCError({
@@ -8712,13 +8718,13 @@ export const appRouter = router({
             packageSlug: approvalPackages.length === 1 ? approvalPackages[0]?.slug : null,
             isUpgrade: !!order.isUpgrade,
           }) * 100);
-          if (!existingConfirmation && (!Number.isSafeInteger(expectedIlsMinor)
-            || expectedIlsMinor <= 0
-            || input.financialPayment!.baseAmountIlsMinor !== expectedIlsMinor)) {
-            throw new TRPCError({
-              code: 'BAD_REQUEST',
-              message: 'The confirmed ILS amount must match the order commercial total shown to staff.',
-            });
+          if (!existingConfirmation) {
+            const payment=input.financialPayment!;
+            const decision={receivedIlsMinor:payment.baseAmountIlsMinor,adjustmentReason:payment.adjustmentReason,
+              waiveRemainder:payment.waiveRemainder,complimentaryConfirmed:payment.complimentaryConfirmed};
+            try{const checked=validateSettlement(expectedIlsMinor,decision);if(checked.kind!=='paid')settlementDecision=decision;}
+            catch(error){throw new TRPCError({code:'BAD_REQUEST',message:(error as Error).message});}
+            if(payment.baseAmountIlsMinor>0&&!payment.paidAt)throw new TRPCError({code:'BAD_REQUEST',message:'The actual receiving date is required for a cash payment.'});
           }
           const requiresTimedServiceConfiguration = approvalPackages.some((pkg) => pkg?.packageType !== 'live');
           if (requiresTimedServiceConfiguration && !resolvedKeyConfigurations.length) {
@@ -8770,17 +8776,19 @@ export const appRouter = router({
         const updated = input.status === 'completed'
           ? await (async () => {
             try {
-              if (!await db.getOrderPaymentConfirmation(order.id)) {
-                await db.confirmOrderPayment({
+              if (!await db.getOrderFulfillmentAuthorization(order.id)) {
+                const approval={
                   order,
                   actorType,
                   actorId,
-                  paidAt: input.financialPayment!.paidAt,
+                  paidAt: input.financialPayment!.paidAt??new Date().toISOString(),
                   paymentReference: input.paymentReference,
                   rationale: input.financialPayment!.rationale,
                   baseAmountIlsMinor: input.financialPayment!.baseAmountIlsMinor,
                   approvalGuard,
-                });
+                };
+                if(settlementDecision)await db.confirmOrderSettlement({...approval,decision:settlementDecision});
+                else await db.confirmOrderPayment(approval);
               }
               return await db.getOrderById(order.id);
             } catch (error) {
@@ -8813,13 +8821,13 @@ export const appRouter = router({
             });
             throw new TRPCError({
               code: 'BAD_REQUEST',
-              message: ORDER_KEY_ISSUANCE_PENDING_MESSAGE,
+              message: (await db.getOrderFulfillmentAuthorization(order.id))?.authorization_kind==='complimentary'?ORDER_GIFT_ISSUANCE_PENDING_MESSAGE:ORDER_KEY_ISSUANCE_PENDING_MESSAGE,
               cause: error,
             });
           }
         }
 
-        if (order.status !== input.status) await db.logOrderStatusHistory({
+        if (order.status !== input.status&&!settlementDecision) await db.logOrderStatusHistory({
           orderId: order.id,
           userId: order.userId,
           previousStatus: order.status,
@@ -9112,10 +9120,11 @@ export const appRouter = router({
     adminConfirmPayment: adminOrRoleProcedure(['finance_manager'])
       .input(z.object({
         orderId: z.number().int().positive(),
-        paidAt: z.string().datetime(),
-        baseAmountIlsMinor: z.number().int().positive().max(1_000_000_000),
+        paidAt: z.string().datetime().optional(),
+        baseAmountIlsMinor: z.number().int().nonnegative().max(1_000_000_000),
         paymentReference: z.string().max(300).nullable().optional(),
         rationale: z.string().trim().min(5).max(500),
+        adjustmentReason:z.string().trim().max(500).optional(),waiveRemainder:z.boolean().optional(),complimentaryConfirmed:z.boolean().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const order = await db.getOrderById(input.orderId);
@@ -9132,21 +9141,22 @@ export const appRouter = router({
         if (!order.termsAcceptedAt || !order.termsAcceptedVersion) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'The client must accept the Terms before this order can be approved.' });
         }
-        if (order.paymentMethod === 'bank_transfer' && !String(order.paymentProofUrl ?? '').trim()) {
+        if (input.baseAmountIlsMinor>0 && order.paymentMethod === 'bank_transfer' && !String(order.paymentProofUrl ?? '').trim()) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'Bank-transfer payment evidence must be uploaded before this order can be approved.' });
         }
-        if (input.baseAmountIlsMinor !== db.TRADE_COPIER_AMOUNT_ILS_MINOR) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: 'The confirmed ILS amount must match the private trade copier price.' });
-        }
+        const decision={receivedIlsMinor:input.baseAmountIlsMinor,adjustmentReason:input.adjustmentReason,waiveRemainder:input.waiveRemainder,complimentaryConfirmed:input.complimentaryConfirmed};
+        try{validateSettlement(db.TRADE_COPIER_AMOUNT_ILS_MINOR,decision);}catch(error){throw new TRPCError({code:'BAD_REQUEST',message:(error as Error).message});}
+        if(input.baseAmountIlsMinor>0&&!input.paidAt)throw new TRPCError({code:'BAD_REQUEST',message:'The actual receiving date is required for a cash payment.'});
         try {
           return await db.confirmTradeCopierPayment({
             order,
             actorType: ctx.admin ? 'admin' : 'staff',
             actorId: ctx.admin?.id ?? ctx.user.id,
-            paidAt: input.paidAt,
+            paidAt: input.paidAt??new Date().toISOString(),
             paymentReference: input.paymentReference,
             rationale: input.rationale,
             baseAmountIlsMinor: input.baseAmountIlsMinor,
+            decision:input.baseAmountIlsMinor!==db.TRADE_COPIER_AMOUNT_ILS_MINOR?decision:undefined,
           });
         } catch (error) {
           throw new TRPCError({

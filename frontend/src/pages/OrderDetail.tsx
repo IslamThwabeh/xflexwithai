@@ -227,6 +227,33 @@ export default function OrderDetail() {
               {statusLabel(order.status)}
             </Badge>
           </div>
+          {(order as any).fulfillment?.settlement && (
+            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+              <p>
+                {(order as any).fulfillment.settlement.kind === "complimentary"
+                  ? isRtl
+                    ? "تم اعتماد هذا الطلب كهدية مجانية."
+                    : "This order was approved as a complimentary grant."
+                  : (order as any).fulfillment.settlement.kind ===
+                      "legacy_registration"
+                    ? isRtl
+                      ? "تسجيل حساب لعميل قديم — لا توجد دفعة مالية لهذا الطلب."
+                      : "Legacy account registration — no payment for this order."
+                    : isRtl
+                      ? "تم اعتماد خصم موثّق لهذا الطلب."
+                      : "A documented discount was approved for this order."}
+              </p>
+              <p>
+                {isRtl ? "المبلغ المستلم فعليًا: " : "Actually received: "}
+                {(
+                  Number(
+                    (order as any).fulfillment.settlement.receivedIlsMinor
+                  ) / 100
+                ).toFixed(2)}{" "}
+                ₪
+              </p>
+            </div>
+          )}
 
           {/* Order details */}
           <div className="grid sm:grid-cols-2 gap-4 text-sm mb-6">

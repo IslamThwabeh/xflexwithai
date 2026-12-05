@@ -11,7 +11,7 @@ vi.mock('../backend/db', async () => {
     hasAnyRole: vi.fn(),
     getOrderById: vi.fn(),
     getOrderActivationKeys: vi.fn(),
-    getOrderPaymentConfirmation: vi.fn(),
+    getOrderFulfillmentAuthorization: vi.fn(),
     getOrderRenewalDetail: vi.fn(),
     assertRenewalKeyIssuanceReady: vi.fn(),
     updatePendingOrderActivationRecipient: vi.fn(),
@@ -19,6 +19,7 @@ vi.mock('../backend/db', async () => {
     createOrder: vi.fn(),
     createOrderActivationKeys: vi.fn(),
     confirmOrderPayment: vi.fn(),
+    confirmOrderSettlement:vi.fn(),
     updateOrderStatus: vi.fn(),
     logOrderStatusHistory: vi.fn(),
     getOrderItems: vi.fn(),
@@ -95,6 +96,13 @@ function createCaller(currentUser = user) {
 }
 
 describe('package activation routes', () => {
+  it('approves a complimentary renewal with fixed days and no cash-confirmation call',async()=>{
+    prepareRenewal('pending',false);
+    await expect(createCaller().orders.adminUpdateStatus({orderId:173,status:'completed',financialPayment:{baseAmountIlsMinor:0,rationale:'Approved customer loyalty gift',adjustmentReason:'Owner approved complimentary renewal',waiveRemainder:true,complimentaryConfirmed:true}})).resolves.toBeDefined();
+    expect(db.confirmOrderPayment).not.toHaveBeenCalled();
+    expect(db.confirmOrderSettlement).toHaveBeenCalledWith(expect.objectContaining({decision:expect.objectContaining({receivedIlsMinor:0})}));
+    expect(db.createOrderActivationKeys).toHaveBeenCalledWith(expect.objectContaining({configurations:[expect.objectContaining({entitlementDays:30})]}));
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(db.getDb).mockResolvedValue({$client:{prepare:()=>({bind:()=>({first:async()=>null})})}} as any);
@@ -102,7 +110,7 @@ describe('package activation routes', () => {
     vi.mocked(db.isFinanceOwnerAdmin).mockResolvedValue(true);
     vi.mocked(db.getUnusedMatchingPackageKey).mockResolvedValue(undefined);
     vi.mocked(db.ensureStudentSupportWelcome).mockResolvedValue(false);
-    vi.mocked(db.getOrderPaymentConfirmation).mockResolvedValue(undefined);
+    vi.mocked(db.getOrderFulfillmentAuthorization).mockResolvedValue(undefined);
     vi.mocked(db.assertRenewalKeyIssuanceReady).mockResolvedValue(undefined);
     vi.mocked(queueOrderKeyDelivery).mockResolvedValue({ id: 501, created: true });
     vi.mocked(dispatchOrderKey).mockResolvedValue({ emailId: 501, supportStatus: 'delivered', busy: false });
@@ -274,7 +282,7 @@ describe('package activation routes', () => {
       paymentProofUrl: 'https://videos.xflexacademy.com/payment-proofs/test-proof.jpg',
       termsAcceptedAt: '2026-11-11T11:00:00Z', termsAcceptedVersion: 'v2' } as any;
     vi.mocked(db.getOrderById).mockResolvedValue(order);
-    vi.mocked(db.getOrderPaymentConfirmation).mockResolvedValue(confirmed ? { id: 67, orderId: 173 } as any : undefined);
+    vi.mocked(db.getOrderFulfillmentAuthorization).mockResolvedValue(confirmed ? { id: 67, orderId: 173 } as any : undefined);
     vi.mocked(db.getOrderItems).mockResolvedValue([{ itemType: 'package', packageId: 2 }] as any);
     vi.mocked(db.getPackageById).mockResolvedValue({ id: 2, slug: 'comprehensive', nameEn: 'Comprehensive' } as any);
     vi.mocked(db.getOrderRenewalDetail).mockResolvedValue({ packageId: 2, entitlementDays: 30 } as any);

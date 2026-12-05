@@ -15,6 +15,7 @@ type Snapshot = {
   keysIssued: number;
   financialHistory: number;
   accessHistory: number;
+  unpaidCopierRequest: number;
   retired: number;
 };
 
@@ -79,6 +80,18 @@ export async function readOrderStatusHistory(
 
 // All relationships are checked by order ID. Migration139 supplies the remaining
 // non-unique lookup indexes; confirmation, retirement and Copier use existing keys.
+// Checkout saves a Copier request before payment. This is not provisioned access.
+// Only that exact unlinked state can close with an unpaid order; all actual or
+// ambiguous history remains blocked. Cancelled rows remain as audit evidence.
+const unpaidCopierRequest = (alias: string) => `${alias}.user_id=o.userId
+  AND o.transactionPurpose='copier_subscription'
+  AND ${alias}.starts_at IS NULL AND ${alias}.ends_at IS NULL
+  AND ${alias}.activated_at IS NULL AND ${alias}.external_linked_at IS NULL
+  AND ${alias}.external_provider IS NULL AND ${alias}.trading_account_ref IS NULL
+  AND ((${alias}.status='pending_payment' AND ${alias}.cancelled_at IS NULL)
+    OR (${alias}.status='cancelled' AND o.status='cancelled' AND ${alias}.cancelled_at=o.updatedAt
+      AND EXISTS(SELECT 1 FROM order_status_history h WHERE h.order_id=o.id
+        AND h.new_status='cancelled' AND h.created_at=${alias}.cancelled_at)))`;
 const relationships = {
   paymentConfirmed:
     "EXISTS(SELECT 1 FROM order_payment_confirmations p WHERE p.order_id=o.id)",
@@ -87,14 +100,17 @@ const relationships = {
     "EXISTS(SELECT 1 FROM financial_ledger_entries l WHERE l.order_id=o.id)",
   accessHistory: `(EXISTS(SELECT 1 FROM live_package_entitlements e WHERE e.orderId=o.id)
     OR EXISTS(SELECT 1 FROM packageSubscriptions s WHERE s.orderId=o.id)
-    OR EXISTS(SELECT 1 FROM trade_copier_subscriptions c WHERE c.order_id=o.id))`,
+    OR EXISTS(SELECT 1 FROM trade_copier_subscriptions c WHERE c.order_id=o.id
+      AND NOT COALESCE((${unpaidCopierRequest("c")}),0)))`,
   retired: "EXISTS(SELECT 1 FROM order_retirements r WHERE r.order_id=o.id)",
 } as const;
 
 export const ORDER_CANCELLATION_REVIEW_SQL = `SELECT o.id,o.userId,o.status,o.updatedAt,o.paymentProofUrl,
   ${Object.entries(relationships)
     .map(([key, sql]) => `${sql} AS ${key}`)
-    .join(",\n")}
+    .join(",\n")},
+  EXISTS(SELECT 1 FROM trade_copier_subscriptions c WHERE c.order_id=o.id
+    AND c.status='pending_payment' AND ${unpaidCopierRequest("c")}) AS unpaidCopierRequest
   FROM orders o WHERE o.id=? LIMIT 1`;
 
 export async function readOrderCancellationReview(
@@ -121,6 +137,7 @@ export async function readOrderCancellationReview(
     orderId: row.id,
     facts,
     canCancel: block === null,
+    closesUnpaidCopierRequest: !!row.unpaidCopierRequest,
     block,
     version: {
       status: row.status,
@@ -165,8 +182,8 @@ const blockError = (
     `Order cancellation requires review: ${block}.`
   );
 
-/** Status and audit append succeed together, or the complete batch rolls back.
- * Never revokes keys/access, alters receipts/cash, deletes a record or notifies a provider. */
+/** Status, audit and any unprovisioned Copier request close together or roll back.
+ * Never revokes provisioned access, alters cash, deletes a record or contacts a provider. */
 export async function cancelReviewedUnpaidOrder(
   database: D1Database,
   input: CancelOrderInput
@@ -257,6 +274,14 @@ export async function cancelReviewedUnpaidOrder(
         now,
         input.orderId
       ),
+    database
+      .prepare(
+        `UPDATE trade_copier_subscriptions SET status='cancelled',cancelled_at=?,updated_at=?
+        WHERE order_id=? AND status='pending_payment' AND changes()>0
+        AND EXISTS(SELECT 1 FROM orders o WHERE o.id=trade_copier_subscriptions.order_id
+          AND o.status='cancelled' AND o.updatedAt=? AND ${unpaidCopierRequest("trade_copier_subscriptions")})`
+      )
+      .bind(now, now, input.orderId, now),
   ]);
   if (!updated.results?.length) {
     throw new OrderCancellationError(

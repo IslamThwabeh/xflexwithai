@@ -50,7 +50,7 @@ export async function dispatchOrderKey(orderId: number, options: { explicit?: bo
         if (recipient) {
           await saveOrderKeySupportMessage(database, { job, recipientUserId: recipient.id,
             recipientEmail: context.recipientEmail, keyIds: context.keys.map(key => key.id),
-            content: buildOrderKeySupportMessage(orderId, context.keys.map(key => key.keyCode)) });
+            content: buildOrderKeySupportMessage(orderId, context.keys.map(key => key.keyCode),context.complimentary) });
           supportStatus = 'delivered';
         } else {
           // Gifts without an account have no private support destination. Never

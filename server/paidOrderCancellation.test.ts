@@ -194,7 +194,7 @@ describe("paid cancellation and existing funds", () => {
   it.each([
     "UPDATE registrationKeys SET activatedAt='2026-11-22T10:00:00Z' WHERE id=71",
     "INSERT INTO packageSubscriptions VALUES(2,7,52,1)",
-    "INSERT INTO account_refunds VALUES(1,52,71)",
+    "INSERT INTO account_refunds(id,order_id,registration_key_id) VALUES(1,52,71)",
     "UPDATE orders SET userId=8 WHERE id=53",
     "UPDATE orders SET status='cancelled' WHERE id=53",
     "UPDATE orders SET termsAcceptedAt=NULL WHERE id=53",

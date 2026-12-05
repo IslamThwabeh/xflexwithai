@@ -174,17 +174,18 @@ export async function sendOrderConfirmationEmail(to: string, data: {
 
 /** Shared payload for normal approval and audited recovery through the outbox. */
 export async function buildPaymentReceivedEmail(to: string, data: {
+  complimentary?:boolean;
   orderId: number;
   packageName: string;
   activationKeys: string[];
 }) {
-  const subject = `[${BRAND}] ✅ تم تأكيد الدفع ومفتاحك جاهز | Payment Confirmed - Order #${data.orderId}`;
+  let subject = `[${BRAND}] ✅ تم تأكيد الدفع ومفتاحك جاهز | Payment Confirmed - Order #${data.orderId}`;
   const safePackageName = escapeHtml(data.packageName);
   const keyRows = data.activationKeys.map((key) => `
     <div dir="ltr" style="margin:8px 0;padding:12px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;font-family:monospace;font-size:16px;font-weight:bold;text-align:center;letter-spacing:1px;">
       ${escapeHtml(key)}
     </div>`).join('');
-  const body = `
+  let body = `
     <h2 style="margin:0 0 12px;color:#059669;">أهلاً بك في أكاديمية XFlex — تم تأكيد الدفع ✅</h2>
     <h3 style="margin:0 0 12px;color:#059669;">Thank you for choosing XFlex Academy — payment confirmed</h3>
     <p style="color:#555;line-height:1.7;">
@@ -199,6 +200,7 @@ export async function buildPaymentReceivedEmail(to: string, data: {
       </a>
     </div>`;
   
+  if(data.complimentary){subject=`[${BRAND}] هديتك معتمدة ومفتاحك جاهز | Complimentary Order #${data.orderId}`;body=body.replaceAll('تم تأكيد الدفع','تم اعتماد الهدية دون دفع').replaceAll('payment confirmed','complimentary approval — no payment received').replace('تم تأكيد دفعك لباقة','تم اعتماد هديتك لباقة').replace('Your payment for','Your complimentary approval for');}
   return buildBrandedEmailPayload(to, subject, body, {
       eventType: 'payment_received',
       templateId: 'payment_received',

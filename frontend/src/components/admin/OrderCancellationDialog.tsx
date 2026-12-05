@@ -63,6 +63,7 @@ export default function OrderCancellationDialog({
       void utils.orders.adminList.invalidate();
       void utils.orders.adminPage.invalidate();
       void utils.orders.adminStatusHistory.invalidate({ orderId: order.id });
+      void utils.tradeCopier.adminList.invalidate();
       toast.success(
         ar
           ? "تم إلغاء الطلب غير المدفوع وحفظ السبب في سجل المتابعة."
@@ -96,8 +97,8 @@ export default function OrderCancellationDialog({
       reason: reason.trim(),
       confirmed: true,
       version: {
-          ...review.version,
-          status: review.version.status as "pending" | "awaiting_confirmation",
+        ...review.version,
+        status: review.version.status as "pending" | "awaiting_confirmation",
       },
     });
   };
@@ -226,6 +227,13 @@ export default function OrderCancellationDialog({
                   </div>
                 ))}
               </dl>
+              {review.canCancel && review.closesUnpaidCopierRequest && (
+                <p className="rounded-xl border p-3 text-sm">
+                  {ar
+                    ? "سيُغلق طلب الناسخ غير المدفوع وغير المرتبط خارجيًا مع هذا الطلب، مع حفظ سجله."
+                    : "The unpaid Copier request with no external link will close with this order; its record will be preserved."}
+                </p>
+              )}
               {proofUrl && (
                 <a
                   href={proofUrl}

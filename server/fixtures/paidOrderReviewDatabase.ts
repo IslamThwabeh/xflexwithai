@@ -7,6 +7,7 @@ export async function paidOrderReviewDatabase() {
  CREATE TABLE users(id INTEGER PRIMARY KEY,email TEXT,name TEXT);
  CREATE TABLE admins(id INTEGER PRIMARY KEY,name TEXT);
  CREATE TABLE finance_owner_assignments(admin_id INTEGER PRIMARY KEY,is_active INTEGER);
+ CREATE TABLE userRoles(userId INTEGER,role TEXT);
  INSERT INTO users VALUES(7,'student@example.test','Synthetic student'),(8,'other@example.test','Other');
  INSERT INTO admins VALUES(1,'Admin'),(2,'Non-owner admin');
  INSERT INTO finance_owner_assignments VALUES(1,1);
@@ -24,7 +25,7 @@ export async function paidOrderReviewDatabase() {
  CREATE TABLE trade_copier_subscriptions(id INTEGER PRIMARY KEY,order_id INTEGER,status TEXT);
  CREATE TABLE enrollments(id INTEGER PRIMARY KEY,registrationKeyId INTEGER);
  CREATE TABLE order_retirements(order_id INTEGER PRIMARY KEY);
- CREATE TABLE account_refunds(id INTEGER PRIMARY KEY,order_id INTEGER,registration_key_id INTEGER);
+ CREATE TABLE account_refunds(id INTEGER PRIMARY KEY,order_id INTEGER,registration_key_id INTEGER,amount_ils_agorot INTEGER DEFAULT 0);
  CREATE TABLE order_status_history(id INTEGER PRIMARY KEY,order_id INTEGER,user_id INTEGER,previous_status TEXT,new_status TEXT,actor_type TEXT,actor_id INTEGER,reason TEXT,created_at TEXT);
  `);
   for (const name of [
@@ -60,5 +61,7 @@ export async function paidOrderReviewDatabase() {
  VALUES('payment','approved','2026-11-20T10:00:00Z','2026-11',170000,'ILS',170000,51,'order_payment_new_sale','order:51','admin','admin',1,'2026-11-20T10:00:00Z','new_sale'),
  ('payment','approved','2026-11-21T10:00:00Z','2026-11',170000,'ILS',170000,52,'order_payment_new_sale','order:52','admin','admin',1,'2026-11-21T10:00:00Z','new_sale');
  `);
+  await client.exec("ALTER TABLE registrationKeys ADD COLUMN issuanceType TEXT DEFAULT 'order'");
+  for(const name of ['137_order_key_dual_delivery.sql','151_order_settlements.sql'])await client.exec(readFileSync(new URL('../../database/migrations/'+name,import.meta.url),'utf8'));
   return client;
 }

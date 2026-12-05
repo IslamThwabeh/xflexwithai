@@ -9,6 +9,7 @@ export type ClientPaymentSummary = {
   refundsMinor: number | null;
   netPaidMinor: number | null;
   receiptCount: number;
+  complimentaryOrderCount?:number;
   historicalOrderCount: number;
   historicalKeyCount: number;
   unusedPaidKeyCount: number;
