@@ -2,6 +2,8 @@
 
 The owner requested a local production database backup and account reviews whenever they return to this chat. These are **on-demand operator commands**. They do not create a scheduled job, deploy code, activate keys, change accounts, approve payments or send messages.
 
+Migration151 and received-amount/complimentary approvals were deployed December 5, 2026; see [order-settlements.md](order-settlements.md). Fresh reviews now require the settlement dataset when the deployed migration ledger includes151. The documented legacy-registration correction is resolved financial evidence, not a new paid entitlement. Schema changes still require coverage review; retain the original finding/report rather than changing it to make a check appear clear.
+
 ## Commands
 
 Use the project's Node 24 runtime from the repository root in PowerShell:
