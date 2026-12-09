@@ -1,6 +1,7 @@
 import { eq, desc, and, or, sql, ne, inArray, notInArray, isNotNull, isNull, gte, lte, lt, gt, like, asc, exists, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {orderReceivedCashSql} from './services/order-receipts-sql';
+import { clearLexaiHistory } from './services/lexai-request.service';
 import {approveOrderSettlement,readFulfillmentAuthorization} from './services/order-settlement.service';
 import type {SettlementDecision} from '../shared/orderSettlement';
 import { closeStaleSupportConversations } from './services/support-auto-close.service';
@@ -12689,7 +12690,7 @@ export async function createLexaiMessage(message: InsertLexaiMessage) {
 export async function deleteLexaiMessagesByUser(userId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  await db.delete(lexaiMessages).where(eq(lexaiMessages.userId, userId));
+  await clearLexaiHistory(db.$client,userId);
 }
 
 /**
@@ -12707,6 +12708,8 @@ export async function getAllLexaiMessagesWithUsers(limit: number = 500) {
       role: lexaiMessages.role,
       content: lexaiMessages.content,
       analysisType: lexaiMessages.analysisType,
+      analysisRequestKey: lexaiMessages.analysisRequestKey,
+      analysisResult: lexaiMessages.analysisResult,
       imageUrl: lexaiMessages.imageUrl,
       createdAt: lexaiMessages.createdAt,
       userEmail: users.email,

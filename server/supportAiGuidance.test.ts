@@ -5,6 +5,13 @@ import {
 } from "../backend/services/support-ai-guidance.service";
 const message = (content: string) => ({ senderType: "client", content });
 describe("reviewed support guidance", () => {
+  it('distinguishes repeated LexAI no-entry complaints from pending broker orders',()=>{
+    const text='الليكس بضل يعطيني لا دخول ونفس النتيجة';
+    expect(getSupportGuidance([message(text)],text)).toMatchObject({needsHuman:true,escalationReason:'repeated_failed_step'});
+    const answer=getSupportGuidance([message(text)],text)!.answer;
+    expect(answer).toContain('ليس أمرًا معلّقًا');expect(answer).toContain('فلسطين');expect(answer).not.toContain('عندك غلط');
+    expect(getSupportGuidance([message('LexAI always says no entry')],'LexAI always says no entry')?.needsHuman).toBe(true);
+  });
   it.each([
     "أنا مشتركه جديده بدي متابعه",
     "انا مشترك جديد بدي متابعة",

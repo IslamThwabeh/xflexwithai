@@ -80,7 +80,10 @@ import {
   SUPPORT_REPLY_IMMEDIATE_DRAIN_LIMIT,
 } from "./services/email-outbox.service";
 import { storagePutR2, storageArchiveR2, storageDeleteR2 } from "./storage-r2";
-import { analyzeLexai } from "./_core/lexai";
+import { runLexaiAnalysis, type LexaiAnalysisInput } from './services/lexai-analysis.service';
+import { readLexaiRequest, replayLexaiRequest, recentLexaiAttempts, LexaiRequestError } from './services/lexai-request.service';
+import { decodeLexaiUpload, LexaiImageError, LEXAI_MAX_BASE64_LENGTH } from './services/lexai-image.service';
+import type { LexaiFlow } from '../shared/lexai';
 import { invokeOpenAiChatCompletion } from "./_core/openai";
 import { SUPPORT_AI_ACADEMY_KNOWLEDGE } from "./_core/supportAiKnowledge";
 import { getSensitiveSupportReview, isAcademyAccountRecoveryRequest, mentionsVtMarkets } from "./services/support-ai-policy.service";
@@ -1545,8 +1548,7 @@ const ensureLexaiAccess = async (ctx: { user: { id: number; email?: string | nul
     throw new TRPCError({ code: "UNAUTHORIZED", message: "Not authenticated" });
   }
 
-  const admin = ctx.user.email ? await db.getAdminByEmail(ctx.user.email) : null;
-  let subscription = await db.getActiveLexaiSubscription(ctx.user.id);
+  const subscription = await db.getActiveLexaiSubscription(ctx.user.id);
 
   if (!subscription) {
     throw new TRPCError({ code: "FORBIDDEN", message: "No active LexAI subscription" });
@@ -1565,80 +1567,103 @@ const ensureLexaiAccess = async (ctx: { user: { id: number; email?: string | nul
     throw new TRPCError({ code: "FORBIDDEN", message: "LexAI subscription expired" });
   }
 
-  return { subscription, isAdmin: !!admin };
+  return { subscription };
 };
+
+const lexaiRequestInput = z.object({
+  requestKey: z.string().uuid().optional(),
+  sessionKey: z.string().uuid().optional(),
+  language: z.enum(["ar", "en"]).default("ar"),
+});
+async function executeLexaiRoute(
+  ctx: { user: { id: number; email?: string | null } },
+  flow: LexaiFlow,
+  input: LexaiAnalysisInput,
+) {
+  const { subscription } = await ensureLexaiAccess(ctx);
+  const connection = await db.getDb();
+  if (!connection)
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message:
+        input.language === "ar"
+          ? "تعذر الوصول إلى سجل التحليل."
+          : "Analysis storage is unavailable.",
+    });
+  try {
+    return await runLexaiAnalysis(
+      {
+        database: connection.$client,
+        bucket: getWorkerEnv()?.VIDEOS_BUCKET,
+        userId: ctx.user.id,
+        subscriptionId: subscription.id,
+      },
+      flow,
+      input,
+    );
+  } catch (error) {
+    if (!(error instanceof LexaiRequestError)) throw error;
+    const ar = input.language === "ar";
+    const messages = {
+      parent: ar
+        ? "ابدأ تحليل M15 جديدًا ثم أرسل H4 للأداة نفسها ومن الجلسة نفسها."
+        : "Start a new M15 analysis, then upload H4 for the same instrument and session.",
+      conflict: ar
+        ? "معرّف الطلب مرتبط بمدخلات مختلفة. ابدأ طلبًا جديدًا."
+        : "This request identifier belongs to different inputs. Start a new request.",
+      pending: ar
+        ? "الطلب ما زال قيد المعالجة. تحقق من حالته قبل إعادة الإرسال."
+        : "The request is still processing. Check its status before resubmitting.",
+      unknown: ar
+        ? "لم يتأكد اكتمال الطلب. تحقق من حالته أو اطلب مراجعة الدعم قبل بدء طلب آخر."
+        : "Completion is uncertain. Check the request status or ask support before starting another request.",
+      cleared: ar
+        ? "حُذف السجل المرتبط بهذا الطلب. ابدأ جلسة جديدة."
+        : "This request history was deleted. Start a new session.",
+      unavailable: ar
+        ? "تعذر استرجاع نتيجة التحليل. اطلب مراجعة الدعم."
+        : "The analysis result is unavailable. Ask support to review it.",
+      access: ar
+        ? "تغيّرت صلاحية الخدمة أثناء المعالجة؛ حدّث الصفحة وتحقق من حالة الاشتراك."
+        : "Service access changed during processing. Refresh and check subscription status.",
+      failed:
+        error.detail === "image_unavailable"
+          ? ar
+            ? "تعذرت قراءة الصورة. أعد رفع صورة JPEG أو PNG أو WebP واضحة."
+            : "The image could not be read. Upload a clear JPEG, PNG or WebP image again."
+          : ar
+            ? "تعذر الحصول على تحليل مكتمل ومتسق. لم يُحتسب تحليل ناجح لهذا الطلب."
+            : "A complete, consistent analysis could not be obtained. This request was not counted as a successful analysis.",
+    };
+    throw new TRPCError({
+      code: ["unknown", "pending", "conflict", "cleared"].includes(error.code)
+        ? "CONFLICT"
+        : error.code === "access"
+          ? "FORBIDDEN"
+          : error.code === "unavailable"
+            ? "INTERNAL_SERVER_ERROR"
+            : "BAD_REQUEST",
+      message: messages[error.code],
+    });
+  }
+}
 
 const requireActivePackage = async (userId: number) => {
   const sub = await db.getUserActivePackage(userId);
   if (!sub) {
     throw new TRPCError({
-      code: 'FORBIDDEN',
-      message: 'يجب تفعيل مفتاح الباقة أولاً للوصول إلى الاختبارات',
+      code: "FORBIDDEN",
+      message: "يجب تفعيل مفتاح الباقة أولاً للوصول إلى الاختبارات",
     });
   }
 };
 
-const getEpisodeRequiredWatchSeconds = (episode: { duration?: number | null }) => (
+const getEpisodeRequiredWatchSeconds = (episode: {
+  duration?: number | null;
+}) =>
   episode.duration && episode.duration > 0
     ? Math.min(120, Math.floor(episode.duration * 0.9))
-    : 120
-);
-
-type LexaiMessageList = Awaited<ReturnType<typeof db.getLexaiMessagesByUser>>;
-
-const getLatestLexaiAnalysisFromMessages = (messages: LexaiMessageList, analysisType: string) => {
-  return messages.find(
-    message => message.role === "assistant" && message.analysisType === analysisType
-  );
-};
-
-const getLatestLexaiAnalysis = async (userId: number, analysisType: string) => {
-  const messages = await db.getLexaiMessagesByUser(userId, 50);
-  return getLatestLexaiAnalysisFromMessages(messages, analysisType);
-};
-
-const getLexaiMessageTimestamp = (value: string | null | undefined) => {
-  if (!value) return null;
-  const timestamp = new Date(value).getTime();
-  return Number.isFinite(timestamp) ? timestamp : null;
-};
-
-const getReusableH4Analysis = (messages: LexaiMessageList, imageUrl: string) => {
-  const latestAssistantH4 = messages.find(
-    message => message.role === "assistant" && message.analysisType === "h4"
-  );
-  const latestUserH4 = messages.find(
-    message => message.role === "user" && message.analysisType === "h4"
-  );
-  const latestAssistantM15 = getLatestLexaiAnalysisFromMessages(messages, "m15");
-
-  if (!latestAssistantH4 || !latestUserH4 || !latestAssistantM15) {
-    return null;
-  }
-
-  if (latestUserH4.imageUrl !== imageUrl) {
-    return null;
-  }
-
-  const assistantH4Timestamp = getLexaiMessageTimestamp(latestAssistantH4.createdAt);
-  const userH4Timestamp = getLexaiMessageTimestamp(latestUserH4.createdAt);
-  const latestAssistantM15Timestamp = getLexaiMessageTimestamp(latestAssistantM15.createdAt);
-
-  if (assistantH4Timestamp == null || userH4Timestamp == null || latestAssistantM15Timestamp == null) {
-    return null;
-  }
-
-  if (assistantH4Timestamp < userH4Timestamp) {
-    return null;
-  }
-
-  if (latestAssistantM15Timestamp > userH4Timestamp) {
-    return null;
-  }
-
-  return latestAssistantH4;
-};
-
+    : 120;
 const RECOMMENDATION_REACTIONS = ["like", "love", "sad", "fire", "rocket"] as const;
 const RECOMMENDATION_ALERT_UNLOCK_SECONDS = 60;
 const RECOMMENDATION_ALERT_EXPIRY_MINUTES = 15;
@@ -2008,6 +2033,7 @@ Common topics you can help with:
 - Broker onboarding steps (select broker → open & verify account → deposit the minimum amount required by the selected broker)
 - Trading recommendations (available after subscription activation)
 - LexAI access (Comprehensive only; timed-service activation follows the readiness/protection rules above)
+- LexAI analysis outcomes: a conditional idea needs its stated confirmation and does not create a broker pending order. Distinguish no suitable setup, a risk-limit calculation, an unreadable/wrong chart and a technical image/provider error. For repeated no-entry or wrong-number complaints, ask for the analysis identifier if shown (or screenshot), symbol/timeframe and attempt time in Palestine time; request human review. Do not blame the student or attribute it solely to market conditions without evidence, or suggest repeatedly uploading charts to force a trade.
 - Live Package questions: explain the fixed-cohort format and account-based pricing, then direct the student to the localized Live Package details page for current registration status or /live-package for owned access. Never guess a schedule, join link, or entitlement.
 - Course Documents at /documents and the public Free Starter Library at the localized /free-content page
 - Payment-proof upload or replacement from Order Details while the order awaits confirmation
@@ -4564,285 +4590,112 @@ export const appRouter = router({
     }),
 
     uploadImage: userOnlyProcedure
-      .input(z.object({
-        fileName: z.string(),
-        fileData: z.string(),
-        contentType: z.string(),
-      }))
+      .input(
+        z.object({
+          fileName: z.string().max(200),
+          fileData: z.string().max(LEXAI_MAX_BASE64_LENGTH),
+          contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+        }),
+      )
       .mutation(async ({ ctx, input }) => {
-        const env = getWorkerEnv();
-        if (!env?.VIDEOS_BUCKET) {
-          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "R2 bucket not configured" });
+        await ensureLexaiAccess(ctx);
+        const bucket = getWorkerEnv()?.VIDEOS_BUCKET;
+        if (!bucket)
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Image storage is unavailable",
+          });
+        try {
+          const file = decodeLexaiUpload(input.fileData);
+          if (file.contentType !== input.contentType)
+            throw new LexaiImageError("image_type");
+          const key =
+            "lexai/" +
+            ctx.user.id +
+            "/" +
+            crypto.randomUUID() +
+            "." +
+            file.extension;
+          return await storagePutR2(bucket, key, file.bytes, file.contentType);
+        } catch (error) {
+          if (error instanceof LexaiImageError)
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "أرسل صورة JPEG أو PNG أو WebP صالحة لا يتجاوز حجمها 5MB. / Upload a valid JPEG, PNG or WebP image up to 5MB.",
+            });
+          throw error;
         }
-
-        const randomSuffix = Math.random().toString(36).substring(2, 10);
-        const key = `lexai/${ctx.user.id}/${Date.now()}-${randomSuffix}-${input.fileName}`;
-        const buffer = Buffer.from(input.fileData, "base64");
-        const result = await storagePutR2(env.VIDEOS_BUCKET, key, buffer, input.contentType);
-
-        return { url: result.url, key: result.key };
       }),
 
+    // Older callers may omit request/session IDs; current clients always send
+    // them so reconnects reuse the same durable operation.
     analyzeM15: userOnlyProcedure
-      .input(z.object({
-        imageUrl: z.string().url(),
-        language: z.enum(["ar", "en"]).default("ar"),
-      }))
-      .mutation(async ({ ctx, input }) => {
-        const { subscription } = await ensureLexaiAccess(ctx);
-        const flowId = `lexai-m15-${ctx.user.id}-${Date.now()}`;
-        const analysis = await analyzeLexai({
-          flow: "m15",
-          language: "ar",
-          timeframe: "M15",
-          imageUrl: input.imageUrl,
-          usage: {
-            userId: ctx.user.id,
-            endpoint: "lexai.analyzeM15",
-            featureName: "lexai",
-            flowType: "specialized",
-            flowId,
-            actionType: "analyze_m15",
-            requestMode: "vision",
-            imageDetail: "low",
-            timeframe: "M15",
-          },
-        });
-
-        await db.createLexaiMessage({
-          userId: ctx.user.id,
-          subscriptionId: subscription.id,
-          role: "user",
-          content: "M15",
-          imageUrl: input.imageUrl,
-          analysisType: "m15",
-        });
-
-        await db.createLexaiMessage({
-          userId: ctx.user.id,
-          subscriptionId: subscription.id,
-          role: "assistant",
-          content: analysis.text,
-          apiStatus: "success",
-          apiRequestId: analysis.id,
-          analysisType: "m15",
-        });
-
-        await db.incrementLexaiMessageCount(subscription.id);
-
-        return { success: true, analysis: analysis.text };
-      }),
-
+      .input(lexaiRequestInput.extend({ imageUrl: z.string().url() }))
+      .mutation(({ ctx, input }) => executeLexaiRoute(ctx, "m15", input)),
     analyzeH4: userOnlyProcedure
-      .input(z.object({
-        imageUrl: z.string().url(),
-        language: z.enum(["ar", "en"]).default("ar"),
-      }))
-      .mutation(async ({ ctx, input }) => {
-        const { subscription } = await ensureLexaiAccess(ctx);
-        const recentMessages = await db.getLexaiMessagesByUser(ctx.user.id, 100);
-        const previous = getLatestLexaiAnalysisFromMessages(recentMessages, "m15");
-
-        if (!previous) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "M15 analysis required before H4" });
-        }
-
-        const cachedFinalAnalysis = getReusableH4Analysis(recentMessages, input.imageUrl);
-        if (cachedFinalAnalysis) {
-          return { success: true, analysis: cachedFinalAnalysis.content };
-        }
-
-        const flowId = `lexai-h4-${ctx.user.id}-${previous.id}`;
-
-        const analysis = await analyzeLexai({
-          flow: "h4",
-          language: "ar",
-          timeframe: "H4",
-          imageUrl: input.imageUrl,
-          previousAnalysis: previous.content,
-          usage: {
-            userId: ctx.user.id,
-            endpoint: "lexai.analyzeH4",
-            featureName: "lexai",
-            flowType: "specialized",
-            flowId,
-            actionType: "analyze_h4_final",
-            requestMode: "vision",
-            imageDetail: "low",
-            timeframe: "H4",
-          },
-        });
-
-        await db.createLexaiMessage({
-          userId: ctx.user.id,
-          subscriptionId: subscription.id,
-          role: "user",
-          content: "H4",
-          imageUrl: input.imageUrl,
-          analysisType: "h4",
-        });
-
-        await db.createLexaiMessage({
-          userId: ctx.user.id,
-          subscriptionId: subscription.id,
-          role: "assistant",
-          content: analysis.text,
-          apiStatus: "success",
-          apiRequestId: analysis.id,
-          analysisType: "h4",
-        });
-
-        await db.incrementLexaiMessageCount(subscription.id);
-
-        return { success: true, analysis: analysis.text };
-      }),
-
+      .input(
+        lexaiRequestInput.extend({
+          imageUrl: z.string().url(),
+          parentRequestKey: z.string().uuid(),
+        }),
+      )
+      .mutation(({ ctx, input }) => executeLexaiRoute(ctx, "h4", input)),
     analyzeSingle: userOnlyProcedure
-      .input(z.object({
-        imageUrl: z.string().url(),
-        language: z.enum(["ar", "en"]).default("ar"),
-        timeframe: z.string().optional(),
-      }))
-      .mutation(async ({ ctx, input }) => {
-        const { subscription } = await ensureLexaiAccess(ctx);
-        const resolvedTimeframe = input.timeframe || "M15";
-        const flowId = `lexai-single-${ctx.user.id}-${Date.now()}`;
-        const analysis = await analyzeLexai({
-          flow: "single",
-          language: "ar",
-          timeframe: resolvedTimeframe,
-          imageUrl: input.imageUrl,
-          usage: {
-            userId: ctx.user.id,
-            endpoint: "lexai.analyzeSingle",
-            featureName: "lexai",
-            flowType: "single",
-            flowId,
-            actionType: "analyze_single",
-            requestMode: "vision",
-            imageDetail: "low",
-            timeframe: resolvedTimeframe,
-          },
-        });
-
-        await db.createLexaiMessage({
-          userId: ctx.user.id,
-          subscriptionId: subscription.id,
-          role: "user",
-          content: resolvedTimeframe,
-          imageUrl: input.imageUrl,
-          analysisType: "single",
-        });
-
-        await db.createLexaiMessage({
-          userId: ctx.user.id,
-          subscriptionId: subscription.id,
-          role: "assistant",
-          content: analysis.text,
-          apiStatus: "success",
-          apiRequestId: analysis.id,
-          analysisType: "single",
-        });
-
-        await db.incrementLexaiMessageCount(subscription.id);
-
-        return { success: true, analysis: analysis.text };
-      }),
-
+      .input(
+        lexaiRequestInput.extend({
+          imageUrl: z.string().url(),
+          timeframe: z.string().trim().max(12).optional(),
+        }),
+      )
+      .mutation(({ ctx, input }) => executeLexaiRoute(ctx, "single", input)),
     analyzeFeedback: userOnlyProcedure
-      .input(z.object({
-        userAnalysis: z.string().min(5),
-        language: z.enum(["ar", "en"]).default("ar"),
-      }))
-      .mutation(async ({ ctx, input }) => {
-        const { subscription } = await ensureLexaiAccess(ctx);
-        const flowId = `lexai-feedback-${ctx.user.id}-${Date.now()}`;
-        const analysis = await analyzeLexai({
-          flow: "feedback",
-          language: "ar",
-          userAnalysis: input.userAnalysis,
-          usage: {
-            userId: ctx.user.id,
-            endpoint: "lexai.analyzeFeedback",
-            featureName: "lexai",
-            flowType: "feedback",
-            flowId,
-            actionType: "analyze_feedback",
-            requestMode: "text",
-          },
-        });
-
-        await db.createLexaiMessage({
-          userId: ctx.user.id,
-          subscriptionId: subscription.id,
-          role: "user",
-          content: input.userAnalysis,
-          analysisType: "feedback",
-        });
-
-        await db.createLexaiMessage({
-          userId: ctx.user.id,
-          subscriptionId: subscription.id,
-          role: "assistant",
-          content: analysis.text,
-          apiStatus: "success",
-          apiRequestId: analysis.id,
-          analysisType: "feedback",
-        });
-
-        await db.incrementLexaiMessageCount(subscription.id);
-
-        return { success: true, analysis: analysis.text };
-      }),
-
+      .input(
+        lexaiRequestInput.extend({
+          userAnalysis: z.string().trim().min(5).max(5000),
+        }),
+      )
+      .mutation(({ ctx, input }) => executeLexaiRoute(ctx, "feedback", input)),
     analyzeFeedbackWithImage: userOnlyProcedure
-      .input(z.object({
-        userAnalysis: z.string().min(5),
-        imageUrl: z.string().url(),
-        language: z.enum(["ar", "en"]).default("ar"),
-      }))
-      .mutation(async ({ ctx, input }) => {
-        const { subscription } = await ensureLexaiAccess(ctx);
-        const flowId = `lexai-feedback-image-${ctx.user.id}-${Date.now()}`;
-        const analysis = await analyzeLexai({
-          flow: "feedback_with_image",
-          language: "ar",
-          userAnalysis: input.userAnalysis,
-          imageUrl: input.imageUrl,
-          usage: {
-            userId: ctx.user.id,
-            endpoint: "lexai.analyzeFeedbackWithImage",
-            featureName: "lexai",
-            flowType: "feedback_with_image",
-            flowId,
-            actionType: "analyze_feedback_with_image",
-            requestMode: "vision",
-            imageDetail: "low",
-          },
-        });
-
-        await db.createLexaiMessage({
-          userId: ctx.user.id,
-          subscriptionId: subscription.id,
-          role: "user",
-          content: input.userAnalysis,
-          imageUrl: input.imageUrl,
-          analysisType: "feedback_with_image",
-        });
-
-        await db.createLexaiMessage({
-          userId: ctx.user.id,
-          subscriptionId: subscription.id,
-          role: "assistant",
-          content: analysis.text,
-          apiStatus: "success",
-          apiRequestId: analysis.id,
-          analysisType: "feedback_with_image",
-        });
-
-        await db.incrementLexaiMessageCount(subscription.id);
-
-        return { success: true, analysis: analysis.text };
+      .input(
+        lexaiRequestInput.extend({
+          imageUrl: z.string().url(),
+          userAnalysis: z.string().trim().min(5).max(5000),
+        }),
+      )
+      .mutation(({ ctx, input }) =>
+        executeLexaiRoute(ctx, "feedback_with_image", input),
+      ),
+    getRequest: userOnlyProcedure
+      .input(z.object({ requestKey: z.string().uuid() }))
+      .query(async ({ ctx, input }) => {
+        const connection = await db.getDb();
+        if (!connection)
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Analysis storage is unavailable",
+          });
+        const row = await readLexaiRequest(
+          connection.$client,
+          ctx.user.id,
+          input.requestKey,
+        );
+        if (!row) return null;
+        let response: ReturnType<typeof replayLexaiRequest> | null = null;
+        let state: string = row.state;
+        try {
+          response = replayLexaiRequest(row);
+        } catch (error) {
+          if (error instanceof LexaiRequestError)
+            state = error.code === "pending" ? "provider_pending" : error.code;
+          else throw error;
+        }
+        return {
+          requestKey: row.request_key,
+          state,
+          errorCode: row.error_code,
+          response,
+        };
       }),
 
     // Get subscription stats (admin)
@@ -5678,6 +5531,20 @@ export const appRouter = router({
   }),
 
   lexaiSupport: router({
+    // Explicit operator request only. Do not add this query to the existing
+    // fifteen-second case refresh path.
+    requestAttempts: lexaiSupportProcedure
+      .input(z.object({ userId: z.number().int().positive() }))
+      .query(async ({ input }) => {
+        const connection = await db.getDb();
+        if (!connection)
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Analysis storage is unavailable",
+          });
+        return recentLexaiAttempts(connection.$client, input.userId);
+      }),
+
     listCases: lexaiSupportProcedure
       .input(z.object({
         search: z.string().max(200).optional(),

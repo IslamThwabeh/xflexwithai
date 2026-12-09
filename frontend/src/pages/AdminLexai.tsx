@@ -1,4 +1,6 @@
 import AdminClientProfileSheet from "@/components/admin/AdminClientProfileSheet";
+import LexaiAnalysisMessage from '@/components/LexaiAnalysisMessage';
+import LexaiRequestAttempts from '@/components/admin/LexaiRequestAttempts';
 import DashboardLayout from "@/components/DashboardLayout";
 import {
   AlertDialog,
@@ -51,7 +53,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
 
 type SubscriptionShape = {
@@ -987,6 +988,7 @@ export default function AdminLexai() {
                       <CardDescription>
                         {isRtl ? `${sortedMessages.length} رسالة في هذه الحالة` : `${sortedMessages.length} messages in this case`}
                       </CardDescription>
+                      {selectedCase?.userId&&<LexaiRequestAttempts userId={selectedCase.userId} language={language}/>}
                     </CardHeader>
                     <CardContent>
                       {loadingCase && !selectedCase ? (
@@ -1044,13 +1046,7 @@ export default function AdminLexai() {
                                           </div>
                                         )}
 
-                                        <Streamdown
-                                          mode="static"
-                                          controls={false}
-                                          className="text-sm leading-6 text-slate-700 [&_a]:font-medium [&_a]:text-emerald-700 [&_a]:underline [&_blockquote]:my-3 [&_blockquote]:border-s-2 [&_blockquote]:border-emerald-300 [&_blockquote]:ps-3 [&_code]:rounded [&_code]:bg-slate-200/70 [&_code]:px-1 [&_h1]:mb-3 [&_h1]:mt-5 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:mt-4 [&_h2]:text-lg [&_h2]:font-bold [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:text-base [&_h3]:font-semibold [&_li]:my-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:ps-5 [&_p]:my-2 [&_strong]:font-bold [&_strong]:text-slate-900 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:ps-5"
-                                        >
-                                          {message.content}
-                                        </Streamdown>
+                                        <LexaiAnalysisMessage resultJson={message.role==='assistant'?message.analysisResult:null} text={message.content} language={language}/>
                                       </div>
                                     );
                                   })}

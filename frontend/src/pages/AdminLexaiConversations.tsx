@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import LexaiAnalysisMessage from '@/components/LexaiAnalysisMessage';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -212,7 +213,7 @@ export default function AdminLexaiConversations() {
                               )}
 
                               <div className="whitespace-pre-wrap text-sm">
-                                {message.content}
+                                {message.role==='assistant'?<LexaiAnalysisMessage resultJson={message.analysisResult} text={message.content} language={language}/>:message.content}
                               </div>
                             </div>
                           ))}

@@ -125,7 +125,7 @@ describe("lexai access enforcement", () => {
     expect(incrementLexaiMessageCount).not.toHaveBeenCalled();
   });
 
-  it("reuses the completed H4 analysis on retry instead of generating a second final analysis", async () => {
+  it("requires an explicit parent rather than reusing an unbound historical H4 result", async () => {
     const caller = createAuthedCaller();
 
     getActiveLexaiSubscription.mockResolvedValueOnce({
@@ -172,11 +172,8 @@ describe("lexai access enforcement", () => {
       caller.lexai.analyzeH4({
         imageUrl: "https://example.com/h4.png",
         language: "ar",
-      })
-    ).resolves.toEqual({
-      success: true,
-      analysis: "Cached combined H4 analysis",
-    });
+      } as any)
+    ).rejects.toMatchObject({code:'BAD_REQUEST'});
 
     expect(mockedAnalyzeLexai).not.toHaveBeenCalled();
     expect(createLexaiMessage).not.toHaveBeenCalled();

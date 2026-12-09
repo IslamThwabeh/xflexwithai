@@ -1,4 +1,4 @@
-import { index, int, sqliteTable, text, integer, unique, real, primaryKey, check } from "drizzle-orm/sqlite-core";
+import { index, int, sqliteTable, text, integer, unique, uniqueIndex, real, primaryKey, check } from "drizzle-orm/sqlite-core";
 import { relations, sql } from "drizzle-orm";
 
 /**
@@ -398,13 +398,25 @@ export const lexaiMessages = sqliteTable("lexaiMessages", {
   confidence: integer("confidence"),
   apiRequestId: text("apiRequestId", { length: 255 }),
   apiStatus: text("apiStatus", { length: 20 }).default("pending"), // 'pending' | 'success' | 'failed'
+  analysisRequestKey: text('analysisRequestKey'),
+  analysisResult: text('analysisResult'),
   createdAt: text("createdAt").default(sql`(datetime('now'))`).notNull(),
 }, (table) => ({
   userCreatedIdIdx: index("idx_lexai_messages_user_created_id").on(table.userId, table.createdAt, table.id),
+  requestRoleIdx: uniqueIndex('idx_lexai_messages_request_role').on(table.userId,table.analysisRequestKey,table.role).where(sql`${table.analysisRequestKey} IS NOT NULL`),
 }));
 
 export type LexaiMessage = typeof lexaiMessages.$inferSelect;
 export type InsertLexaiMessage = typeof lexaiMessages.$inferInsert;
+
+export const lexaiAnalysisRequests = sqliteTable('lexai_analysis_requests', {
+  userId: integer('user_id').notNull(), requestKey: text('request_key').notNull(), requestHash: text('request_hash').notNull(),
+  sessionKey: text('session_key').notNull(), subscriptionId: integer('subscription_id').notNull(),
+  flow: text('flow').notNull(), parentRequestKey: text('parent_request_key'), claimToken: text('claim_token').notNull(),
+  state: text('state').notNull(), userMessageId: integer('user_message_id'), assistantMessageId: integer('assistant_message_id'),
+  providerRequestId: text('provider_request_id'), errorCode: text('error_code'), policyVersion: text('policy_version').notNull(),
+  createdAt: text('created_at').notNull(), completedAt: text('completed_at'),
+}, table=>({pk:primaryKey({columns:[table.userId,table.requestKey]}),userCreatedIdx:index('idx_lexai_requests_user_created').on(table.userId,table.createdAt,table.requestKey)}));
 
 /**
  * FlexAI Subscriptions table

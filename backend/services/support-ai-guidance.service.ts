@@ -53,7 +53,7 @@ type Guidance = {
   intent: "human_request" | "technical_issue" | "broker_onboarding";
   answer: string;
   needsHuman: boolean;
-  escalationReason: "explicit_request" | "none";
+  escalationReason: "explicit_request" | "repeated_failed_step" | "none";
   validationIssue: string;
 };
 
@@ -113,6 +113,38 @@ export function getSupportGuidance(
       escalationReason: "explicit_request",
       validationIssue: "deterministic_onboarding_followup",
     };
+  const lexai = /(?:ليكس|لكساي|\blex[ ._-]*ai\b)/i;
+  const analysisIssue =
+    /(?:لا.?دخول|لادخول|ماب[يع]*عط|ما.?بيعط|ارقام.{0,15}(?:غلط|خاط)|قيم.{0,15}(?:غلط|خاط)|لا.?وقف|نفس النتيجه|\bno entry\b|wrong (?:price|number|level)|image.{0,20}(?:error|fail))/i;
+  if (
+    (lexai.test(text) ||
+      clients
+        .slice(0, 3)
+        .some(m => lexai.test(normalizeSupportText(m.content)))) &&
+    analysisIssue.test(text)
+  ) {
+    const repeated =
+      /(?:دائما|دايما|كل مره|بضل|نفس|فتره|مرات|دائما|\balways\b|\bagain\b|repeated)/i.test(
+        text
+      ) ||
+      clients.filter(m => analysisIssue.test(normalizeSupportText(m.content)))
+        .length > 1;
+    return {
+      intent: "technical_issue",
+      needsHuman: repeated,
+      escalationReason: repeated ? "repeated_failed_step" : "none",
+      validationIssue: "deterministic_lexai_analysis_review",
+      answer: arabic
+        ? "انتظار تأكيد في LexAI ليس أمرًا معلّقًا عند الوسيط. وقد تعني النتيجة عدم وجود إعداد مناسب أو أن الصورة تحتاج توضيحًا. أرسل معرّف التحليل إن ظهر، أو لقطة الرد ووقت المحاولة بتوقيت فلسطين، واكتب اسم الأداة والفريم. لا تكرر رفع الشارت بحثًا عن إشارة؛ " +
+          (repeated
+            ? "الفريق يحتاج مراجعة الرد والحسابات والصورة معًا."
+            : "سنميّز أولًا سبب النتيجة عن خطأ تحميل الصورة أو الحساب.")
+        : "Waiting for confirmation in LexAI is not a pending broker order. The result may mean no suitable setup or insufficient image detail. Share the analysis identifier if shown, or a screenshot and attempt time in Palestine time, plus the symbol and timeframe. Do not repeatedly upload charts to force a signal. " +
+          (repeated
+            ? "The team needs to review the response, calculations and image together."
+            : "We will distinguish the outcome reason from an image-loading or calculation error."),
+    };
+  }
   const copier = /(?:ناسخ|\bcopier\b|copy trading)/i;
   const installation =
     /(?:تثبيت|تنزيل|سطح المكتب|كمبيوتر|حاسوب|ديسكتوب|لابتوب|اختصار|تطبيق|رمز|كود|\b(?:install|desktop|laptop|app|shortcut|otp|code)\b)/i;

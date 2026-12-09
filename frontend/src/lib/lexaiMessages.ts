@@ -1,20 +1,27 @@
+import { ACADEMY_TIME_ZONE } from "../../../shared/academyLocale";
 type MessageWithDate = {
   createdAt?: string | number | Date | null;
 };
 
+const academyDayKey = new Intl.DateTimeFormat("en-CA", {
+  timeZone: ACADEMY_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 function getLocalDateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return academyDayKey.format(date);
 }
 
 export function groupLexaiMessagesByDay<T extends MessageWithDate>(
   messages: T[],
-  locale: string,
+  locale: string
 ) {
   const groups: Array<{ key: string; label: string; messages: T[] }> = [];
-  const groupMap = new Map<string, { key: string; label: string; messages: T[] }>();
+  const groupMap = new Map<
+    string,
+    { key: string; label: string; messages: T[] }
+  >();
 
   for (const message of messages) {
     const date = new Date(message.createdAt ?? "");
@@ -28,6 +35,7 @@ export function groupLexaiMessagesByDay<T extends MessageWithDate>(
         label: Number.isNaN(date.getTime())
           ? "-"
           : validDate.toLocaleDateString(locale, {
+              timeZone: ACADEMY_TIME_ZONE,
               weekday: "short",
               year: "numeric",
               month: "short",

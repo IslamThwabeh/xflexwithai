@@ -1,25 +1,44 @@
 import * as db from "../db";
 import { ENV } from "./env";
 import { logger } from "./logger";
-import { prepareOpenAiChatBody } from './openaiModels';
+import { prepareOpenAiChatBody } from "./openaiModels";
 
 const OPENAI_API_URL = "https://api.openai.com/v1/chat/completions";
 const OPENAI_MODERATION_API_URL = "https://api.openai.com/v1/moderations";
 
-import { estimateOpenAiCostUsd, OPENAI_PRICING_VERSION, type OpenAiUsage } from '../../shared/openAiPricing';
-export { estimateOpenAiCostUsd, getOpenAiPricingModelKey } from '../../shared/openAiPricing';
+import {
+  estimateOpenAiCostUsd,
+  OPENAI_PRICING_VERSION,
+  type OpenAiUsage,
+} from "../../shared/openAiPricing";
+export {
+  estimateOpenAiCostUsd,
+  getOpenAiPricingModelKey,
+} from "../../shared/openAiPricing";
 
 export type OpenAiChatCompletionResponse = {
   id?: string;
   model?: string;
   choices?: Array<{
+    finish_reason?: string | null;
     message?: {
       content?: string;
+      refusal?: string | null;
     };
   }>;
   usage?: OpenAiUsage;
   [key: string]: unknown;
 };
+
+export class OpenAiRequestError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly providerCode?: string
+  ) {
+    super(message);
+  }
+}
 
 export type OpenAiUsageContext = {
   userId?: number | null;
@@ -50,7 +69,9 @@ export type OpenAiModerationResponse = {
   results?: OpenAiModerationResult[];
 };
 
-async function recordUsageSafely(input: Parameters<typeof db.recordOpenAiUsageEvent>[0]) {
+async function recordUsageSafely(
+  input: Parameters<typeof db.recordOpenAiUsageEvent>[0]
+) {
   try {
     await db.recordOpenAiUsageEvent(input);
   } catch (error) {
@@ -62,15 +83,19 @@ async function recordUsageSafely(input: Parameters<typeof db.recordOpenAiUsageEv
   }
 }
 
-export async function invokeOpenAiChatCompletion<TResponse extends OpenAiChatCompletionResponse = OpenAiChatCompletionResponse>(params: {
+export async function invokeOpenAiChatCompletion<
+  TResponse extends OpenAiChatCompletionResponse = OpenAiChatCompletionResponse,
+>(params: {
   body: Record<string, unknown>;
   usage: OpenAiUsageContext;
+  timeoutMs?: number;
 }): Promise<TResponse> {
   if (!ENV.openaiApiKey) {
     throw new Error("OPENAI_API_KEY is not configured");
   }
 
-  const requestedModel = typeof params.body.model === "string" ? params.body.model : null;
+  const requestedModel =
+    typeof params.body.model === "string" ? params.body.model : null;
 
   let response: Response;
   try {
@@ -81,9 +106,17 @@ export async function invokeOpenAiChatCompletion<TResponse extends OpenAiChatCom
         authorization: `Bearer ${ENV.openaiApiKey}`,
       },
       body: JSON.stringify(prepareOpenAiChatBody(params.body)),
+      ...(params.timeoutMs
+        ? { signal: AbortSignal.timeout(params.timeoutMs) }
+        : {}),
     });
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
+    const errorMessage =
+      params.usage.featureName === "lexai"
+        ? "OpenAI transport failed; acceptance is unknown"
+        : error instanceof Error
+          ? error.message
+          : String(error);
     await recordUsageSafely({
       ...params.usage,
       model: requestedModel,
@@ -95,7 +128,14 @@ export async function invokeOpenAiChatCompletion<TResponse extends OpenAiChatCom
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
-    const errorMessage = `OpenAI request failed (${response.status} ${response.statusText})${detail ? `: ${detail}` : ""}`;
+    let providerCode: string | undefined;
+    try {
+      const code = JSON.parse(detail)?.error?.code;
+      if (typeof code === "string" && /^[a-z_]{1,60}$/.test(code))
+        providerCode = code;
+    } catch {}
+    // Inline private image bytes must never be echoed into usage logs.
+    const errorMessage = `OpenAI request failed (${response.status} ${response.statusText})${params.usage.featureName === "lexai" ? (providerCode ? `: ${providerCode}` : "") : detail ? `: ${detail}` : ""}`;
 
     await recordUsageSafely({
       ...params.usage,
@@ -104,11 +144,12 @@ export async function invokeOpenAiChatCompletion<TResponse extends OpenAiChatCom
       errorMessage,
     });
 
-    throw new Error(errorMessage);
+    throw new OpenAiRequestError(errorMessage, response.status, providerCode);
   }
 
-  const data = await response.json() as TResponse;
-  const responseModel = typeof data.model === "string" ? data.model : requestedModel;
+  const data = (await response.json()) as TResponse;
+  const responseModel =
+    typeof data.model === "string" ? data.model : requestedModel;
   const responseId = typeof data.id === "string" ? data.id : null;
 
   await recordUsageSafely({
@@ -118,8 +159,10 @@ export async function invokeOpenAiChatCompletion<TResponse extends OpenAiChatCom
     promptTokens: data.usage?.prompt_tokens ?? null,
     completionTokens: data.usage?.completion_tokens ?? null,
     totalTokens: data.usage?.total_tokens ?? null,
-    cachedPromptTokens: data.usage?.prompt_tokens_details?.cached_tokens ?? null,
-    cacheWritePromptTokens: data.usage?.prompt_tokens_details?.cache_write_tokens ?? null,
+    cachedPromptTokens:
+      data.usage?.prompt_tokens_details?.cached_tokens ?? null,
+    cacheWritePromptTokens:
+      data.usage?.prompt_tokens_details?.cache_write_tokens ?? null,
     pricingVersion: OPENAI_PRICING_VERSION,
     estimatedCostUsd: estimateOpenAiCostUsd(responseModel, data.usage),
     success: true,
@@ -175,7 +218,7 @@ export async function invokeOpenAiModeration(params: {
     throw new Error(errorMessage);
   }
 
-  const data = await response.json() as OpenAiModerationResponse;
+  const data = (await response.json()) as OpenAiModerationResponse;
   await recordUsageSafely({
     ...params.usage,
     model: data.model ?? requestedModel,

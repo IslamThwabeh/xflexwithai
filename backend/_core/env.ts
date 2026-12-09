@@ -13,13 +13,28 @@ export const ENV = {
   // Emergency reporting rollback: leave support access intact, suppress cash
   // figures and avoid the new reads until the cause has been reviewed.
   get clientPaymentSummariesEnabled() {
-    return getEnvVar('CLIENT_PAYMENT_SUMMARIES_ENABLED', 'true').trim().toLowerCase() !== 'false';
+    return (
+      getEnvVar("CLIENT_PAYMENT_SUMMARIES_ENABLED", "true")
+        .trim()
+        .toLowerCase() !== "false"
+    );
   },
   get appId() {
     return getEnvVar("VITE_APP_ID", "xflex-trading-academy");
   },
   get openaiApiKey() {
     return getEnvVar("OPENAI_API_KEY", "");
+  },
+  // LexAI changes must not silently change support/broker/parser model policy.
+  get lexaiModel() {
+    return getEnvVar("LEXAI_MODEL", "gpt-6-luna");
+  },
+  get lexaiImageDetail(): "low" | "high" {
+    return getEnvVar("LEXAI_IMAGE_DETAIL", "low") === "high" ? "high" : "low";
+  },
+  // Owner confirmed five smallest broker quote points, not USD5 per ounce.
+  get lexaiGoldUnit(): "broker_point" {
+    return "broker_point";
   },
   get cookieSecret() {
     return getEnvVar("JWT_SECRET", "");
@@ -65,13 +80,23 @@ export const ENV = {
     return getEnvVar("RECOMMENDATION_EMAIL_TO", "support@xflexacademy.com");
   },
   get siteUrl() {
-    return getEnvVar("SITE_URL", getEnvVar("PUBLIC_SITE_URL", "https://xflexacademy.com"));
+    return getEnvVar(
+      "SITE_URL",
+      getEnvVar("PUBLIC_SITE_URL", "https://xflexacademy.com")
+    );
   },
   get businessPostalAddress() {
-    return getEnvVar("BUSINESS_POSTAL_ADDRESS", "XFlex Trading Academy, Dubai, United Arab Emirates");
+    return getEnvVar(
+      "BUSINESS_POSTAL_ADDRESS",
+      "XFlex Trading Academy, Dubai, United Arab Emirates"
+    );
   },
   get packageLiveDeploymentEnabled() {
-    return getEnvVar("PACKAGE_LIVE_DEPLOYMENT_ENABLED", "false").trim().toLowerCase() === "true";
+    return (
+      getEnvVar("PACKAGE_LIVE_DEPLOYMENT_ENABLED", "false")
+        .trim()
+        .toLowerCase() === "true"
+    );
   },
   get emailUnsubscribeSecret() {
     return getEnvVar("EMAIL_UNSUBSCRIBE_SECRET", getEnvVar("JWT_SECRET", ""));
@@ -85,7 +110,10 @@ export const ENV = {
     return getEnvVar("ZEPTOMAIL_TOKEN", "");
   },
   get zeptoMailApiUrl() {
-    return getEnvVar("ZEPTOMAIL_API_URL", "https://api.zeptomail.com/v1.1/email");
+    return getEnvVar(
+      "ZEPTOMAIL_API_URL",
+      "https://api.zeptomail.com/v1.1/email"
+    );
   },
   get zeptoMailWebhookSecret() {
     return getEnvVar("ZEPTOMAIL_WEBHOOK_SECRET", "");

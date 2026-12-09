@@ -1,0 +1,25 @@
+import type { LexaiProviderResult } from "../../shared/lexai";
+export const syntheticFx = (): LexaiProviderResult => ({
+  inputKind: "candlestick_chart",
+  instrument: "USDCAD",
+  timeframe: "M15",
+  visiblePrice: "1.42560",
+  visibleLow: "1.41000",
+  visibleHigh: "1.44000",
+  quoteDecimals: 5,
+  readable: true,
+  summary: "صورة اصطناعية لاتجاه واختبار مقاومة.",
+  support: ["1.4230"],
+  resistance: ["1.4280"],
+  decision: "candidate",
+  explanation: "فكرة مشروطة بكسر وإغلاق وإعادة اختبار.",
+  setup: {
+    side: "buy",
+    entryLow: "1.4280",
+    entryHigh: "1.4280",
+    stop: "1.4230",
+    targets: ["1.4380"],
+    confirmation: "انتظار إغلاق ثم إعادة اختبار.",
+  },
+  feedback: null,
+});
