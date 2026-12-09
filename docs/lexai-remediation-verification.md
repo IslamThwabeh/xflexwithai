@@ -1,6 +1,6 @@
 # LexAI repair: implementation and verification
 
-Status: implemented and verified locally, 10 December 2026. **Not deployed; migration 152 has not been applied to production.** This internal engineering document must stay outside support-AI knowledge and student copy.
+Status: **deployed and release-verified on production, 10 December 2026 (Palestine).** The owner explicitly approved migration 152 and publishing all repairs after the local review. This internal engineering document must stay outside support-AI knowledge and student copy.
 
 The owner authorized all repairs and thorough testing after the [unified investigation](lexai-unified-remediation-plan.md). The owner then explicitly defined gold's five points as **five smallest broker quote increments**. This supersedes the open D01 question in the original investigation. Wafaa's earlier subscription correction, compensation day and apology remain completed; this work makes no further customer or financial adjustment.
 
@@ -43,8 +43,18 @@ LexAI retains its existing `gpt-6-luna` default, with a separate `LEXAI_MODEL` s
 
 ## Production release gate
 
-The project memory's Deployment convention requires separate explicit authorization for a production migration. No push, migration, deployment or customer message occurred in this repair. The additive [migration 152](../database/migrations/152_lexai_analysis_requests.sql) and code are ready for review.
+The project memory's Deployment convention requires separate explicit authorization for a production migration. The owner supplied that authorization, and the additive [migration 152](../database/migrations/152_lexai_analysis_requests.sql), matching Worker and Pages release were applied in that order. No customer message or account/financial adjustment was made. The release procedure below remains the reference for future changes.
 
 After authorization: verify live schema/indexes and a fresh recovery bookmark; rehearse the exact migration against the matching isolated schema; apply only 152 once; deploy the matching Worker before Pages; preserve current bindings/schedules and unrelated support-email controls. Verify anonymous denial/private headers, exact assets and approved authenticated use. Observe natural request failures, duplicates, CPU/D1 rows, latency and cost manually; introduce no monitoring automation or artificial customer trades.
 
 The new Worker requires migration 152. Do not deploy it ahead of the schema, drop additive columns on recovery, reset counters, rewrite old messages, restore an old database over newer customer activity, or revive cleared requests. Recover with schema-compatible code and preserve existing records. Broad rollout remains conditional on measured production behavior; synthetic checks cannot close that gate.
+
+## Verified production release — 10 December 2026
+
+- Runtime source `ef6eddd21e5b6036bd385716c4b1217078cd8e65`, pushed to the existing project branch. Worker `64a8df8b-a6ae-458b-8f30-29f3624b62a7` is active at 100%; Pages deployment `6d7abd04-701b-436a-9826-43553a0b2a08` reports the same source and clean metadata: https://6d7abd04.xflexwithai.pages.dev.
+- Previous compatible recovery references: Worker `67ea83ce-493d-476e-bb62-95afeee3f6df`, Pages `1bcc2fbc-5055-4fbe-9db3-84a8291ce56a`. Preserve additive schema and newer activity during code recovery; do not automatically restore the database.
+- Fresh live physical DDL was rehearsed locally with synthetic legacy rows, then the actual request service and every completion query plan were exercised on that fresh schema: atomic completion, replay, counter-once and clear-history passed; no unexpected scans. Native workerd checks from implementation remain applicable to the unchanged compatibility date.
+- Applied only 152 once after a fresh Time Travel bookmark. The migration command reported 4,041 rows read / 12 rows written for additive schema/index/ledger work. Verified nullable legacy metadata, empty new request table before the Worker release, unchanged historical message-prefix count/length, exact subscription fields/counters, and existing support-email control/cohort. Live lookup plans use the request primary key, owner/date index and partial message index.
+- Seven Worker-stage plus 20 final health/auth/privacy/exact-asset checks passed. Production and Pages URL private routes return noindex/no-store; served entry, LexAI, admin and shared result assets match local SHA-256. All 31 binding descriptors/fingerprint, inspected configuration and four cron expressions stayed unchanged. No new scheduled job, email pilot expansion or synthetic customer analysis.
+- The first scoped observation found zero new Wafaa request operations. An authenticated production analysis for her was not submitted; actual customer image accuracy, natural-use latency/CPU/D1 costs, Safari and physical-device behavior remain unverified. Successful release checks are not a claim that every abstention is erroneous or that her next chart must produce an entry.
+- Private release evidence: `output/lexai-live-2026-12-10/`, including schema/rehearsal/plans, pre/post bookmarks, exact artifact seals, migration verification, deployments and smoke results. Raw private evidence is not support knowledge. A short WhatsApp draft was prepared for the owner; it was not sent by tooling.
