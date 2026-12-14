@@ -1,6 +1,14 @@
 # XFLEX public website and cost review · December 13, 2026
 
-Internal engineering record. Local implementation only. Keep this file outside student and support knowledge.
+Internal engineering record. Frontend deployed and verified on December 14, 2026. Keep this file outside student and support knowledge.
+
+## Production release · December 14, 2026
+
+The owner approved the frontend release. Source commit `a5be56a0b2f10b0996f57b31e0542f7873890c55` was pushed to the existing `codex/live-package-phase-a` branch and published to the production Pages project on its `main` deployment branch. Cloudflare reported success with matching source metadata. The preceding Pages release is recorded privately for rollback.
+
+The production domain served all 42 sitemap pages with the expected canonical URLs, current entry script and matching article markup. All four sitemap XML files and 13 tested assets matched the build. Both public redirects, a true 404, API health and 14 private route checks across production and the deployment URL passed. The two v4 archives matched the preceding release and remained excluded from indexing. The API Worker version, settings, binding fingerprint and four schedules matched the pre-release snapshot. No API deployment, migration, business-data write, billing change or indexing request was performed.
+
+Twelve signed-out Chrome checks at 390 px passed in Arabic and English with zero JavaScript exceptions. Both homepages loaded the mobile hero and optimized logo. Basic and Comprehensive showed prices, VAT and localized checkout links. The terms and refund pages showed the current version and full sections. A representative article in each language displayed the new links. External analytics and write methods were blocked. No authenticated checkout or payment was attempted.
 
 ## Cost review
 
@@ -30,9 +38,9 @@ No new SQL reads, writes, Worker code, scheduled calls or application API reques
 
 Run `node --test scripts/cloudflare-usage.test.mjs`, `npm run check`, `npm run build` and `npm run test:seo`. The SEO build uses its own JSX setting, so use the package command. Check policy text against both current archives and preserve the historical hashes. Review Arabic and English mobile layouts, links and price displays with synthetic API data, including a delayed package response.
 
-## Publication checks
+## Follow-up
 
-A future publication needs only the reviewed Pages artifact. No production database migration or Worker change is part of this work. Verify the deployed assets, private noindex/no-store behavior and policy labels. Recheck mobile Lighthouse under matching conditions, then monitor organic clicks, enquiries and the nine outstanding English pages on comparable 28-day windows. Avoid submitting private pages or assuming that a crawler will index every URL. If necessary, revert the Pages artifact alone.
+Recheck mobile Lighthouse under matching conditions, then monitor organic clicks, enquiries and the nine outstanding English pages on comparable 28-day windows. Avoid submitting private pages or assuming that a crawler will index every URL. If necessary, revert the Pages artifact alone.
 
 ## Verified locally
 
