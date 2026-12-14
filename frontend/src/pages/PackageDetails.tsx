@@ -59,8 +59,17 @@ export default function PackageDetails() {
   if (isLoading) {
     return (
       <CinematicPublicLayout>
-        <div className="min-h-[60vh] flex items-center justify-center bg-[#050505]" dir={isRTL ? 'rtl' : 'ltr'}>
-          <div className="animate-pulse text-gray-400">{language === 'ar' ? 'جاري التحميل...' : 'Loading...'}</div>
+        <div key="pending" className="min-h-screen bg-[#050505] py-10 md:py-14" dir={isRTL ? 'rtl' : 'ltr'}>
+          {/* Keep the footer below the fold without guessing the price or available services. */}
+          <div className="container mx-auto max-w-5xl px-4">
+            <div role="status" className="mb-8 flex min-h-56 items-center justify-center rounded-[28px] bg-white text-slate-700">
+              {language === 'ar' ? 'جاري التحميل...' : 'Loading...'}
+            </div>
+            <div aria-hidden="true" className="grid gap-8 motion-safe:animate-pulse md:grid-cols-5">
+              <div className="min-h-72 rounded-[28px] bg-white/10 md:col-span-3" />
+              <div className="min-h-72 rounded-2xl bg-white/10 md:col-span-2" />
+            </div>
+          </div>
         </div>
       </CinematicPublicLayout>
     );
@@ -109,7 +118,7 @@ export default function PackageDetails() {
           <div className="mb-8 rounded-[28px] border border-slate-200 bg-white px-6 py-6 shadow-[0_16px_40px_rgba(15,23,42,0.05)] md:px-8 md:py-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <div className="mb-3 flex items-center gap-2 text-sm text-gray-400">
+                <div className="mb-3 flex items-center gap-2 text-sm text-gray-600">
                   <Link href={localizePublicHref("/", language)}><span className="cursor-pointer hover:text-emerald-600">{t('home.footer.home')}</span></Link>
                   <ChevronRight className="h-3.5 w-3.5" />
                   <span className="text-gray-700">{isRTL ? pkg.nameAr : pkg.nameEn}</span>
@@ -227,7 +236,7 @@ export default function PackageDetails() {
           <div className="md:col-span-2">
             <div className={`rounded-2xl p-6 sticky top-24 ${
               isComprehensive
-                ? 'bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-xl shadow-emerald-500/20'
+                ? 'bg-gradient-to-br from-emerald-800 to-teal-900 text-white shadow-xl shadow-emerald-500/20'
                 : 'bg-white border-2 border-gray-200 shadow-lg'
             }`}>
               <div className="text-center mb-6">
@@ -236,7 +245,7 @@ export default function PackageDetails() {
                   {isLive ? (language === 'ar' ? 'دفعة واحدة • بكج مؤقت ومحدود' : 'One-time purchase • limited cohort') : `${t('home.packages.price')} • ${t('home.packages.lifetime')}`}
                 </p>
                 {renewalFormatted && (
-                  <p className={`text-xs mt-2 ${isComprehensive ? 'text-emerald-200' : 'text-emerald-600'}`}>
+                  <p className={`text-xs mt-2 ${isComprehensive ? 'text-emerald-100' : 'text-emerald-800'}`}>
                     {t('home.packages.renewal')}: {renewalFormatted}{t('home.packages.perMonth')}
                   </p>
                 )}

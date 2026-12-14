@@ -8,8 +8,8 @@
   },
   "scripts": {
     "dev": "node scripts/check-node-runtime.mjs && tsx watch scripts/dev.ts",
-    "build": "node scripts/check-node-runtime.mjs && vite build && tsx scripts/generate-seo.ts && esbuild backend/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist --external:../database/schema-sqlite.ts",
-    "build:seo": "node scripts/check-node-runtime.mjs && tsx scripts/generate-seo.ts",
+    "build": "node scripts/check-node-runtime.mjs && vite build && tsx --tsconfig scripts/tsconfig.seo.json scripts/generate-seo.ts && esbuild backend/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist --external:../database/schema-sqlite.ts",
+    "build:seo": "node scripts/check-node-runtime.mjs && tsx --tsconfig scripts/tsconfig.seo.json scripts/generate-seo.ts",
     "seo:indexnow": "tsx scripts/submit-indexnow.ts",
     "test:seo": "node scripts/check-node-runtime.mjs && tsx scripts/test-seo.ts && node scripts/test-seo-middleware.mjs",
     "build:worker": "node scripts/check-node-runtime.mjs && esbuild backend/_core/worker.ts --platform=node --bundle --format=esm --outdir=dist --external:../database/schema-sqlite.ts --external:@tailwindcss/oxide --external:tailwindcss --external:lightningcss --external:postcss --external:postcss-nested --external:autoprefixer --external:@swc/core",
@@ -20,6 +20,7 @@
     "test:security-foundation": "node scripts/check-node-runtime.mjs && node --test scripts/check-staging-resources.test.mjs && vitest run server/devServerHost.test.ts server/viteMiddlewarePolicy.test.ts server/emailOutboxScheduledHealth.test.ts",
     "security:staging-resources": "node scripts/check-staging-resources.mjs",
     "test:critical-cycle": "node scripts/check-node-runtime.mjs && vitest run server/emailOutboxHealthQuery.test.ts server/emailOutboxScheduledHealth.test.ts server/adminEmailLogsPolling.test.ts server/studentSurveyNotificationSqlContract.test.ts server/staffNotificationBadgeQuery.test.ts server/staffNotificationBadgeRoutes.test.ts server/staffNotificationBadgeDashboard.test.ts server/userNotificationHistoryIndexMigration.test.ts server/recommendationMessageThreadIndexMigration.test.ts server/recommendationThreadSummaryQuery.test.ts server/adminRecommendationSummaryPolling.test.ts server/adminRecommendationOpenThreadsPolling.test.ts server/clientRecommendationOpenThreadsPolling.test.ts server/emailOutboxService.test.ts server/supportChatNotifications.test.ts server/supportPerformanceRoutes.test.ts server/recommendationsWorkflow.test.ts server/recommendationIntegrity.test.ts server/recommendationAuthorPrivacy.test.ts server/recommendationManagerIsolationContracts.test.ts server/recommendationCumulativeReport.test.ts server/recommendationEmailTemplate.test.ts server/recommendationDeliveryService.test.ts server/recommendationBccEmail.test.ts server/recommendationThreadMute.test.ts server/packageKeyLifecycle.test.ts server/packageKeyRenewalEligibility.test.ts server/packageActivationRoutes.test.ts server/orderLinkedActivation.test.ts server/timedServiceActivation.test.ts server/timedServiceAccessSummary.test.ts server/markEpisodeComplete.test.ts server/userQuizProgress.test.ts server/userQuizSubmitAccess.test.ts server/studentDocumentAccess.test.ts server/accountAccessRoutes.test.ts server/accountAccessRefunds.test.ts server/idleTimeoutActivity.test.ts",
+    "cloudflare:usage": "node scripts/check-node-runtime.mjs && node scripts/cloudflare-usage.mjs",
     "d1:guardrail": "node scripts/d1-free-plan-guardrail.mjs",
     "db:push": "drizzle-kit push --config drizzle.config.ts",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",

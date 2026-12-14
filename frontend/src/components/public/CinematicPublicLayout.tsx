@@ -23,7 +23,7 @@ import {
 } from '@/components/public/cinematicPublicNav';
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const BRAND_LOGO_SRC = '/xflex-logo-dark-transparent.png';
+const BRAND_LOGO_SRC = '/images/landing/brand-552.webp';
 
 type LayoutAction = {
   href: string;
@@ -286,7 +286,7 @@ export default function CinematicPublicLayout({
       <header className={`cin-public-nav fixed inset-x-0 top-0 z-50 ${scrolled ? 'cin-public-nav-scrolled' : ''}`}>
         <div className="container mx-auto flex h-16 items-center justify-between px-4 md:h-20 md:px-8" dir={isRTL ? 'rtl' : 'ltr'}>
           <Link href={localePrefix} className="flex shrink-0 items-center gap-2">
-            <img src={BRAND_LOGO_SRC} alt={APP_TITLE} className="cin-public-logo cin-public-logo-header" />
+            <img src={BRAND_LOGO_SRC} width={552} height={203} alt={APP_TITLE} className="cin-public-logo cin-public-logo-header" />
           </Link>
 
           <nav className="hidden items-center gap-7 text-sm font-medium text-white/65 xl:flex">
@@ -377,7 +377,7 @@ export default function CinematicPublicLayout({
         <div className="container mx-auto px-4 md:px-8">
           <div className="flex flex-col gap-10 xl:flex-row xl:items-start xl:justify-between">
             <div>
-              <img src={BRAND_LOGO_SRC} alt={APP_TITLE} className="cin-public-logo cin-public-logo-footer max-w-full" />
+              <img src={BRAND_LOGO_SRC} width={552} height={203} alt={APP_TITLE} className="cin-public-logo cin-public-logo-footer max-w-full" />
               <p className="mt-3 max-w-sm text-sm leading-7 text-white/70">
                 {isArabic
                   ? 'أكاديمية تداول عربية تجمع بين التعليم العملي، التحليل الواضح، والدعم المستمر للمتداول الجاد.'

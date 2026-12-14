@@ -57,7 +57,7 @@ type RenewalOffer = {
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const ACCENT = '#00C176';
-const BRAND_LOGO_SRC = '/xflex-logo-dark-transparent.png';
+const BRAND_LOGO_SRC = '/images/landing/brand-552.webp';
 
 const HomeMotionContext = createContext({ disabled: false, paused: false, reduced: false, toggle: () => {} });
 
@@ -149,6 +149,10 @@ function CinematicStyles() {
       .cin-hero-3 { animation: cin-hero-in 900ms var(--cin-ease) 380ms both; }
       .cin-hero-4 { animation: cin-hero-in 900ms var(--cin-ease) 530ms both; }
       .cin-hero-5 { animation: cin-hero-in 900ms var(--cin-ease) 680ms both; }
+      @media (max-width: 767px) {
+        .cin-hero-1, .cin-hero-2, .cin-hero-3, .cin-hero-4, .cin-hero-5 { animation: none; }
+        .cin-particle { display: none; }
+      }
       .cin-bg-zoom { animation: cin-bg-zoom 6s var(--cin-ease) both; }
 
       /* Brand mark */
@@ -627,7 +631,7 @@ function CinematicNav({ onScrollTo }: { onScrollTo: (id: string) => void }) {
     <header className={`cin-nav sticky top-0 z-50 bg-[#050505] ${scrolled ? 'cin-nav-scrolled' : ''}`} dir={isRTL ? 'rtl' : 'ltr'}>
       <div ref={navContentRef}>
       <div className="container mx-auto flex h-16 items-center justify-between px-4 md:h-20 md:px-8">
-        <Link href={localePrefix} className="flex shrink-0 items-center gap-2"><img src={BRAND_LOGO_SRC} alt={APP_TITLE} className="cin-logo-img cin-logo-header" /></Link>
+        <Link href={localePrefix} className="flex shrink-0 items-center gap-2"><img src={BRAND_LOGO_SRC} width={552} height={203} alt={APP_TITLE} className="cin-logo-img cin-logo-header" /></Link>
         <nav className="hidden items-center gap-5 whitespace-nowrap text-sm font-medium text-white/75 xl:flex">
           {navLinks.map((item) => (
             <button key={item.key} type="button" onClick={() => handleNavClick(item.sectionId, item.href)} className="transition-colors duration-200 hover:text-white">{item.label}</button>
@@ -875,7 +879,10 @@ function HeroSection({ onScrollTo, showCompanyIntro }: { onScrollTo: (id: string
     <section ref={heroRef} className="relative flex flex-1 flex-col items-start justify-center overflow-hidden" dir={isRTL ? 'rtl' : 'ltr'}>
       {/* Background image */}
       <div className="cin-bg-zoom absolute inset-0">
-        <img src={IMG.hero} alt="" width={1536} height={1024} fetchPriority="high" className="h-full w-full object-cover object-[center_20%]" loading="eager" />
+        <picture>
+          <source media="(max-width: 767px)" srcSet="/images/landing/hero-960.webp" />
+          <img src={IMG.hero} alt="" width={1536} height={1024} fetchPriority="high" className="h-full w-full object-cover object-[center_20%]" loading="eager" />
+        </picture>
         <div className="absolute inset-0 bg-gradient-to-r from-[#050505]/92 via-[#050505]/70 to-[#050505]/30" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#050505]/85 via-transparent to-transparent" />
       </div>
@@ -907,8 +914,8 @@ function HeroSection({ onScrollTo, showCompanyIntro }: { onScrollTo: (id: string
               {isArabic ? (<>اكاديمية تداول<br /><span className="text-[#00C176]" style={{ textShadow: '0 0 40px rgba(0,193,118,0.45)' }}>تبني قرارك.</span></>) : (<>Trade with<br /><span className="text-[#00C176]" style={{ textShadow: '0 0 40px rgba(0,193,118,0.45)' }}>Confidence.</span></>)}
             </h1>
 
-            <p className="cin-hero-3 mt-6 max-w-xl text-base leading-8 text-white/70 md:text-lg">
-              {isArabic ? 'مسار تعليمي متكامل من الصفر حتى الاحتراف، مع إدارة مخاطر، تطبيق عملي، توصيات مباشرة، وتحليل ذكي من LexAI في مكان واحد.' : 'A complete structured curriculum, live trade recommendations, and LexAI intelligence — everything you need to trade at a professional level.'}
+            <p className="cin-hero-3 mt-6 max-w-xl text-base leading-8 text-white/90 md:text-lg">
+              {isArabic ? 'مسار تعليمي متكامل من الصفر حتى الاحتراف، مع إدارة مخاطر، تطبيق عملي، توصيات مباشرة، وتحليل ذكي من LexAI في مكان واحد.' : 'Learn trading in Arabic, from market basics to risk management. Practise reading charts, building a plan and reviewing decisions with LexAI.'}
             </p>
 
             {showCompanyIntro && <CompanyStatement className="mt-5 max-w-xl border-s-2 border-[#C8A96B]/65 ps-4 text-sm leading-7 text-white/85" />}
@@ -923,7 +930,7 @@ function HeroSection({ onScrollTo, showCompanyIntro }: { onScrollTo: (id: string
             </div>
 
             {/* Inline trust mini-row */}
-            <div className="cin-hero-5 mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-white/55">
+            <div className="cin-hero-5 mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-white/80">
               <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#00C176]" />{isArabic ? 'دفع آمن' : 'Secure payments'}</div>
               <div className="flex items-center gap-2"><Lock className="h-4 w-4 text-[#00C176]" />{isArabic ? 'بيانات محمية' : 'Encrypted data'}</div>
               <div className="flex items-center gap-2"><Languages className="h-4 w-4 text-[#C8A96B]" />{isArabic ? 'محتوى عام بلغتين' : 'Bilingual public content'}</div>
@@ -1147,6 +1154,8 @@ function StickyStoryChapter({
           {images.map((src, i) => (
             <img
               key={src}
+              loading="lazy"
+              decoding="async"
               src={src}
               alt=""
               className={`cin-sticky-img h-full w-full object-cover ${activeIdx === i ? 'cin-active' : ''}`}
@@ -1178,7 +1187,7 @@ function StickyStoryChapter({
               className={`cin-story-card rounded-3xl border border-white/08 bg-white/[0.025] p-6 md:p-8 ${activeIdx === i ? 'cin-story-active' : ''}`}
             >
               <div className="mb-5 overflow-hidden rounded-2xl lg:hidden">
-                <img src={images[i]} alt="" className="h-48 w-full object-cover" />
+                <img src={images[i]} alt="" loading="lazy" decoding="async" className="h-48 w-full object-cover" />
               </div>
               <div className="flex items-start gap-4">
                 <div
@@ -2279,7 +2288,7 @@ function CinematicFooter() {
       <div className="container mx-auto px-4 md:px-8">
         <div className="flex flex-col gap-10 xl:flex-row xl:items-start xl:justify-between">
           <div>
-            <img src={BRAND_LOGO_SRC} alt={APP_TITLE} className="cin-logo-img cin-logo-footer" />
+            <img src={BRAND_LOGO_SRC} width={552} height={203} alt={APP_TITLE} className="cin-logo-img cin-logo-footer" />
             <p className="mt-3 max-w-xs text-sm text-white/70">
               {isArabic ? 'أكاديمية تعليم تداول عربية.' : 'Arabic-first trading education academy.'}
             </p>

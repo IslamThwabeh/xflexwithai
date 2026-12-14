@@ -1,5 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import React from "react";
+import { publicPolicyLabel } from "../shared/publicPolicyLabel";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Router } from "wouter";
+import { RefundPolicyAr } from "../frontend/src/pages/RefundPolicyAr";
+import { RefundPolicyEn } from "../frontend/src/pages/RefundPolicyEn";
+import { TermsOfServiceAr } from "../frontend/src/pages/TermsOfServiceAr";
+import { TermsOfServiceEn } from "../frontend/src/pages/TermsOfServiceEn";
 import {
   DEFAULT_GA_MEASUREMENT_ID,
   DEFAULT_SOCIAL_IMAGE,
@@ -198,6 +206,17 @@ function homePrerenderBody(language: SeoLanguage) {
   </section>`;
 }
 
+// Reuse the exact public components covered by the versioned legal-document tests.
+// Only the static build loads them here. No account, consent or checkout logic runs.
+function policyBody(language: SeoLanguage, kind: "terms" | "refund-policy") {
+  const component = kind === "terms"
+    ? (language === "ar" ? TermsOfServiceAr : TermsOfServiceEn)
+    : (language === "ar" ? RefundPolicyAr : RefundPolicyEn);
+  return renderToStaticMarkup(React.createElement(
+    Router, { ssrPath: `/${language}/${kind}` }, React.createElement(component),
+  ));
+}
+
 function packagePrerenderBody(language: SeoLanguage, routeKey: string) {
   const isArabic = language === "ar";
   const isComprehensive = routeKey === "package-comprehensive";
@@ -207,6 +226,9 @@ function packagePrerenderBody(language: SeoLanguage, routeKey: string) {
       <p>${isComprehensive
         ? "مسار اكاديمية تداول متكامل يجمع التعليم المنظم، الدعم العملي، أدوات LexAI، والمتابعة المناسبة للمتداول الجاد."
         : "مسار تأسيسي داخل اكاديمية تداول XFlex يركز على الأساسيات، إدارة رأس المال، التحليل الفني، وبناء خطة تداول عملية."}</p>
+      <h2>لمن صممت هذه الباقة؟</h2>
+      <p>هذه الباقة مناسبة للمتداول الذي يريد خطة واضحة، محتوى تدريجي، ودعم عملي يساعده على اتخاذ قرارات أكثر انضباطا.</p>
+      <p>راجع <a href="/ar/free-content">الدروس المجانية</a> و<a href="/ar/refund-policy">شروط الاشتراك والاسترجاع</a> قبل التسجيل.</p>
       <p>التداول عالي المخاطر، لذلك نربط كل مسار بتعليم واضح حول وقف الخسارة، حجم الصفقة، والانضباط النفسي بدلاً من تقديم وعود ربح.</p>
     </section>`;
   }
@@ -215,6 +237,9 @@ function packagePrerenderBody(language: SeoLanguage, routeKey: string) {
     <p>${isComprehensive
       ? "A complete XFlex path combining structured education, practical support, LexAI tools, and guided follow-up for serious learners."
       : "A foundation path focused on market basics, capital management, technical analysis, and building a practical trading plan."}</p>
+    <h2>Who is this package for?</h2>
+    <p>This package fits traders who want a clear roadmap, progressive learning content, and practical support to make more disciplined decisions.</p>
+    <p>Review the <a href="/en/free-content">free lessons</a> and <a href="/en/refund-policy">subscription and refund policy</a> before enrolling.</p>
     <p>Trading is high risk, so each path teaches stop-loss discipline, position sizing, and emotional control instead of profit promises.</p>
   </section>`;
 }
@@ -258,8 +283,9 @@ function staticRoutePrerenderBody(language: SeoLanguage, routeKey: string) {
         ? `<section><h2>العمل مع فريق XFlex</h2><p>تتطلب أدوار الأكاديمية وضوحاً ومسؤولية واهتماماً بجودة تجربة المتعلم. قد تشمل الفرص التعليم، الدعم، المحتوى، التقنية أو العمليات حسب الحاجة المنشورة.</p><h2>طريقة التقديم</h2><p>راجع الوظائف المتاحة وقدّم معلومات دقيقة عبر <a href="/ar/contact">القنوات الرسمية</a>. لا نطلب كلمات المرور أو رموز التحقق ضمن طلب التوظيف.</p></section>`
         : `<section><h2>Working with the XFlex team</h2><p>Academy roles value clarity, responsibility, and a strong learner experience. Opportunities may cover education, support, content, technology, or operations depending on the published need.</p><h2>How to apply</h2><p>Review available roles and provide accurate information through the <a href="/en/contact">official channels</a>. We do not request passwords or verification codes in an application.</p></section>`;
     case "terms":
-    case "privacy":
     case "refund-policy":
+      return policyBody(language, routeKey);
+    case "privacy":
       return isArabic
         ? `<section><h2>لماذا نطلب قراءة هذه الصفحة؟</h2><p>تشرح هذه الوثيقة القواعد التي تنظم استخدام المنصة والخدمات الرقمية، وما يتعلق بالبيانات أو الدفع أو الوصول بحسب نوع الصفحة. اقرأ النص الكامل قبل إنشاء الحساب أو الاشتراك.</p><p>يمكنك العودة إلى <a href="/ar/faq">الأسئلة الشائعة</a> أو <a href="/ar/contact">التواصل مع الفريق</a> إذا احتجت توضيحاً.</p></section>`
         : `<section><h2>Why this page matters</h2><p>This document explains the rules for using the platform and digital services, including data, payment, or access topics depending on the page. Read the full text before creating an account or subscribing.</p><p>Return to the <a href="/en/faq">FAQ</a> or <a href="/en/contact">contact the team</a> if you need clarification.</p></section>`;
@@ -303,6 +329,14 @@ function routeHtml(
     /<html\b[^>]*>/i,
     `<html lang="${language}" dir="${language === "ar" ? "rtl" : "ltr"}" class="notranslate" translate="no">`,
   );
+  // Scope zoom and asset hints to localized public HTML. The private app shell stays untouched.
+  html = html.replace(", maximum-scale=1", "");
+  if (canonicalPath === `/${language}`) {
+    html = html.replace("</head>", `
+    <link rel="preload" as="image" fetchpriority="high" media="(max-width: 767px)" href="/images/landing/hero-960.webp" />
+    <link rel="preload" as="image" fetchpriority="high" media="(min-width: 768px)" href="/images/landing/HERO%20SECTION%20IMAGE.webp" />
+  </head>`);
+  }
   html = setMeta(html, /<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
   html = setMeta(html, /<meta\s+name=["']description["'][^>]*>/i, `<meta name="description" content="${escapeHtml(description)}" />`);
   html = setMeta(html, /<meta\s+property=["']og:type["'][^>]*>/i, `<meta property="og:type" content="${pageType}" />`);
@@ -323,7 +357,7 @@ function routeHtml(
     ${schemas.map((schema) => `<script type="application/ld+json">${JSON.stringify(schema).replaceAll("<", "\\u003c")}</script>`).join("\n    ")}
     ${analyticsMarkup()}
     <style>
-      .seo-prerender{max-width:72rem;margin:auto;padding:2rem;font-family:Arial,sans-serif;line-height:1.75;color:#0f172a}
+      .seo-prerender{background:white;overflow-wrap:anywhere;max-width:72rem;margin:auto;padding:2rem;font-family:Arial,sans-serif;line-height:1.75;color:#0f172a}
       .seo-prerender nav,.seo-prerender footer{display:flex;flex-wrap:wrap;gap:1rem}
       .seo-prerender article{max-width:52rem;margin:4rem auto}.seo-prerender h1{font-size:2.4rem;line-height:1.2}
       .seo-prerender h2{margin-top:2rem}.seo-prerender li{margin:1.5rem 0}.seo-prerender a{color:#047857}
@@ -389,6 +423,16 @@ function sitemapUrl(
 async function main() {
   const template = await fs.readFile(templatePath, "utf8");
   const articles = await fetchPublishedArticles();
+  // Start only the matching public route's lazy chunk alongside the application entry point.
+  const assets = await fs.readdir(path.join(outputRoot, "assets"));
+  function withRoutePreload(key: string) {
+    const chunk = key === "home" ? "Home"
+      : key === "package-basic" || key === "package-comprehensive" ? "PackageDetails" : null;
+    if (!chunk) return template;
+    const matches = assets.filter(name => new RegExp(`^${chunk}-[a-zA-Z0-9_-]+[.]js$`).test(name));
+    if (matches.length !== 1) return template;
+    return template.replace("</head>", `<link rel="modulepreload" crossorigin href="/assets/${matches[0]}" />\n</head>`);
+  }
   const generatedAt = new Date().toISOString();
 
   // Internal Pages Functions targets. Directory URLs avoid Cloudflare's
@@ -409,13 +453,15 @@ async function main() {
             ? packagePrerenderBody(language, route.key)
             : staticRoutePrerenderBody(language, route.key);
       const html = routeHtml(
-        template,
+        withRoutePreload(route.key),
         language,
         copy.title,
         copy.description,
         canonicalPath,
         copy.heading,
-        copy.summary,
+        route.key === "terms" || route.key === "refund-policy"
+          ? `${copy.summary} ${publicPolicyLabel(language)}`
+          : copy.summary,
         buildPageStructuredData(route.key, language),
         route.image || DEFAULT_SOCIAL_IMAGE,
         body,
@@ -449,7 +495,12 @@ async function main() {
         description,
         [articleSchema(article, language)],
         absoluteUrl(article.socialImageUrl || article.thumbnailUrl),
-        `<div>${articleBody}</div>${sources}`,
+        `<div>${articleBody}</div>${sources}
+        <nav aria-label="${language === "ar" ? "للمتابعة" : "Further reading"}">
+          <a href="/${language}/articles">${language === "ar" ? "جميع المقالات" : "All articles"}</a>
+          <a href="/${language}/free-content">${language === "ar" ? "الدروس المجانية" : "Free lessons"}</a>
+          <a href="/${language}/risk-disclosure">${language === "ar" ? "مخاطر التداول" : "Trading risks"}</a>
+        </nav>`,
         "article",
         availableLanguages,
       );

@@ -260,6 +260,10 @@ export default function ArticleDetail() {
                   {t('articles.backToList')}
                 </button>
               </Link>
+              <nav aria-label={isRtl ? 'للمتابعة' : 'Further reading'} className="mt-5 flex flex-wrap gap-5 text-sm font-semibold text-emerald-800 underline underline-offset-4">
+                <Link href={isRtl ? '/ar/free-content' : '/en/free-content'}>{isRtl ? 'الدروس المجانية' : 'Free lessons'}</Link>
+                <Link href={isRtl ? '/ar/risk-disclosure' : '/en/risk-disclosure'}>{isRtl ? 'مخاطر التداول' : 'Trading risks'}</Link>
+              </nav>
             </div>
           </div>
         </div>

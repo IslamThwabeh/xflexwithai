@@ -285,7 +285,7 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
     },
     en: {
       title: "Subscription and Refund Policy | XFlex",
-      description: "Read the XFlex subscription and refund policy, including when access begins, exceptional cases, and how to request a review.",
+      description: "Review XFlex Academy’s subscription and refund policy before enrolling. Learn how activation affects refunds, which exceptions apply and how to request a review.",
       heading: "Subscription and refund policy",
       summary: "Rules covering subscriptions, payments, refund requests, and exceptional cases.",
     },
@@ -313,7 +313,7 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
     type: "course",
     ar: {
       title: "الباقة الشاملة لتعليم التداول وLexAI | XFlex",
-      description: "استكشف مسار XFlex الشامل مع التعليم المنظم، الدعم العملي، أدوات LexAI، وخدمات المتابعة وفق شروط الوصول المعلنة.",
+      description: "تعرّف إلى الباقة الشاملة من أكاديمية XFlex لتعليم التداول بالعربية. راجع الدورات المشمولة وأدوات LexAI والدعم العملي وشروط الوصول والتجديد قبل التسجيل.",
       heading: "الباقة الشاملة لتعليم التداول",
       summary: "برنامج متكامل يجمع المسار التعليمي مع أدوات مساعدة ومتابعة عملية وفق شروط الباقة.",
     },
