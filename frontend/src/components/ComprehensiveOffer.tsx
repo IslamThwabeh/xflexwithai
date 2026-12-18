@@ -1,35 +1,42 @@
-import { useEffect, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { Gift, Clock3, CheckCircle2 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { commercialQuote } from "@shared/comprehensiveOffer";
 import { formatAcademyDateTime } from "@shared/academyLocale";
 
-export function useOfferClock() {
-  const clock = trpc.packages.offerClock.useQuery(undefined, {
+function useClockQuery() {
+  return trpc.packages.offerClock.useQuery(undefined, {
     staleTime: 15000,
     refetchOnWindowFocus: "always",
     retry: 1,
   });
-  return clock.data;
 }
 
-export function ComprehensiveOffer({
-  upgrade = false,
-  compact = false,
-}: {
-  upgrade?: boolean;
-  compact?: boolean;
-}) {
-  const { language } = useLanguage(),
-    ar = language === "ar";
-  const clock = useOfferClock(),
+export function useOfferClock() {
+  return useClockQuery().data;
+}
+
+const Countdown = createContext<number | null | undefined>(undefined);
+
+// Share a single timer and one midnight refresh between the two homepage placements.
+export function OfferCountdownProvider({ children }: { children: ReactNode }) {
+  const { data: clock, dataUpdatedAt } = useClockQuery(),
     utils = trpc.useUtils();
   const [seconds, setSeconds] = useState<number | null>(null);
   useEffect(() => {
     if (!clock?.december) return;
+    // A navigation may reuse the last response. Subtract its age so the timer
+    // keeps counting down when the visitor opens the details page.
+    const age = Math.max(0, Date.now() - dataUpdatedAt);
     const end =
-      performance.now() + Date.parse(clock.offerEnd) - Date.parse(clock.now);
+      performance.now() + Date.parse(clock.offerEnd) - Date.parse(clock.now) - age;
     const refresh = () => {
       if (!document.hidden) void utils.packages.offerClock.invalidate();
     };
@@ -51,7 +58,44 @@ export function ComprehensiveOffer({
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [clock?.now]);
+  }, [clock?.now, dataUpdatedAt]);
+  return <Countdown.Provider value={seconds}>{children}</Countdown.Provider>;
+}
+
+export function useOfferSeconds() {
+  return useContext(Countdown);
+}
+
+export function countdownUnits(seconds: number, ar: boolean) {
+  const labels = ar
+    ? ["يوم", "ساعة", "دقيقة", "ثانية"]
+    : ["Days", "Hours", "Min", "Sec"];
+  return [
+    Math.floor(seconds / 86400),
+    Math.floor(seconds / 3600) % 24,
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ].map((n, i) => ({ label: labels[i], value: String(n).padStart(2, "0") }));
+}
+
+type OfferProps = { upgrade?: boolean; compact?: boolean };
+
+export function ComprehensiveOffer(props: OfferProps) {
+  const inherited = useOfferSeconds();
+  return inherited === undefined ? (
+    <OfferCountdownProvider>
+      <OfferContent {...props} />
+    </OfferCountdownProvider>
+  ) : (
+    <OfferContent {...props} />
+  );
+}
+
+function OfferContent({ upgrade = false, compact = false }: OfferProps) {
+  const { language } = useLanguage(),
+    ar = language === "ar";
+  const clock = useOfferClock(),
+    seconds = useOfferSeconds();
   if (!clock) return null;
   const q = commercialQuote(upgrade, clock.now),
     promo = q.december && seconds !== 0;
@@ -84,26 +128,15 @@ export function ComprehensiveOffer({
               aria-live="off"
               className="my-3 grid grid-cols-4 gap-1.5 text-center"
             >
-              {[
-                Math.floor(seconds / 86400),
-                Math.floor(seconds / 3600) % 24,
-                Math.floor(seconds / 60) % 60,
-                seconds % 60,
-              ].map((n, i) => (
+              {countdownUnits(seconds, ar).map(({ label, value }) => (
                 <div
-                  key={i}
+                  key={label}
                   className="rounded-lg bg-emerald-950 py-2 text-white"
                 >
                   <strong className="block text-xl tabular-nums" dir="ltr">
-                    {String(n).padStart(2, "0")}
+                    {value}
                   </strong>
-                  <span className="text-xs text-emerald-100">
-                    {
-                      (ar
-                        ? ["يوم", "ساعة", "دقيقة", "ثانية"]
-                        : ["Days", "Hours", "Min", "Sec"])[i]
-                    }
-                  </span>
+                  <span className="text-xs text-emerald-100">{label}</span>
                 </div>
               ))}
             </div>

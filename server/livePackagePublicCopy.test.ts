@@ -28,8 +28,13 @@ describe('approved public-copy boundaries', () => {
     expect(home).not.toContain('End-to-end protection');
   });
 
-  it('promotes open Live registration near the top of the homepage', () => {
-    expect(home).toContain('بكج لايف متاح الآن — التسجيل لفترة محدودة');
+  it('keeps Live below the hero and gives the top announcement to the timed Comprehensive offer', () => {
+    expect(home).not.toContain('بكج لايف متاح الآن');
+    expect(home).not.toContain('Live Package is open — registration');
+    expect(home.indexOf('<DecemberAnnouncement />')).toBeGreaterThan(-1);
+    expect(home.indexOf('<DecemberAnnouncement />')).toBeLessThan(home.indexOf('<HeroSection '));
+    expect(home).toContain('/packages/comprehensive#offer');
+    expect(packageDetails).toContain("window.location.hash !== '#offer'");
     expect(home).toContain('function FeaturedLivePackageSection()');
     expect(home).toContain('if (!liveState?.purchasable) return null;');
     expect(home.indexOf('<FeaturedLivePackageSection />')).toBeLessThan(home.indexOf('<StickyStorySection />'));

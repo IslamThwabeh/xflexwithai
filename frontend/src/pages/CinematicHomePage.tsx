@@ -1,4 +1,4 @@
-import { ComprehensiveOffer,useOfferClock } from '@/components/ComprehensiveOffer';
+import { ComprehensiveOffer, OfferCountdownProvider, countdownUnits, useOfferClock, useOfferSeconds } from '@/components/ComprehensiveOffer';
 /**
  * Production homepage with the cinematic XFlex landing experience.
  * Includes the premium fintech visual system, compact Gifts/Articles bridge,
@@ -673,25 +673,45 @@ function CinematicNav({ onScrollTo }: { onScrollTo: (id: string) => void }) {
   );
 }
 
-function HomepageAnnouncements({ showEasyLife }: { showEasyLife: boolean }) {
-  const { language, isRTL } = useLanguage();
-  const { data: liveState } = trpc.packages.livePublicState.useQuery(undefined, {
-    staleTime: PUBLIC_OFFER_STATE_STALE_MS,
-  });
+function DecemberAnnouncement() {
+  const { language } = useLanguage();
+  const ar = language === 'ar';
+  const clock = useOfferClock();
+  const seconds = useOfferSeconds();
+  if (!clock?.december || !seconds) return null;
 
-  if (!liveState?.purchasable && !showEasyLife) return null;
-
+  const price = (minor: number) => <bdi dir="ltr">₪{(minor / 100).toLocaleString('en-US')}</bdi>;
   return (
-    <div className="relative z-10 shrink-0 bg-[#050505]" dir={isRTL ? 'rtl' : 'ltr'}>
-      {liveState?.purchasable && (
-        <Link href={`/${language}/packages/live-package`} className="flex min-h-9 items-center justify-center gap-2 border-y border-[#C8A96B]/22 bg-[#C8A96B]/12 px-4 py-1.5 text-center text-xs font-bold text-[#F1D99B] transition-colors hover:bg-[#C8A96B]/18 md:text-sm">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-[#F1D99B]" />
-          <span>{language === 'ar' ? 'بكج لايف متاح الآن — التسجيل لفترة محدودة' : 'Live Package is open — registration is available for a limited time'}</span>
-          <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0" />
-        </Link>
-      )}
-      {showEasyLife && <EasyLifeNotice variant="banner" />}
-    </div>
+    <Link
+      href={`/${language}/packages/comprehensive#offer`}
+      dir={ar ? 'rtl' : 'ltr'}
+      className="group relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-2 border-y border-emerald-300/25 bg-[linear-gradient(105deg,#051914,#09382b_50%,#051914)] px-3 py-2.5 text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-emerald-300 sm:gap-x-7 md:py-3"
+    >
+      <span className="flex w-full items-center justify-center gap-2.5 text-center sm:w-auto sm:text-start">
+        <Gift aria-hidden="true" className="hidden size-8 shrink-0 text-[#70f0b4] min-[380px]:block" strokeWidth={1.7} />
+        <span>
+          <strong className="block text-sm font-bold leading-5 md:text-base">
+            {ar ? 'الناسخ هدية مع الباقة الشاملة' : 'Trade Copier gift with Comprehensive'}
+          </strong>
+          <span className="block text-xs leading-5 text-emerald-100 md:text-sm">
+            {ar ? <>الآن {price(clock.amount)} · من 1 يناير {price(clock.newPrice)}</>
+              : <>{price(clock.amount)} now · {price(clock.newPrice)} from Jan 1</>}
+          </span>
+        </span>
+      </span>
+      <span role="timer" aria-live="off" aria-label={ar ? 'الوقت المتبقي لارتفاع السعر' : 'Time until the price increases'} className="flex shrink-0 gap-1 text-center">
+        {countdownUnits(seconds, ar).map(({ label, value }) => (
+          <span key={label} className="flex w-9 flex-col items-center rounded-lg border border-emerald-200/15 bg-black/30 py-1 md:w-11">
+            <span className="text-base font-bold leading-5 tabular-nums text-[#89f6c3] md:text-lg md:leading-5" dir="ltr">{value}</span>
+            <span className="text-[10px] leading-4 text-emerald-50 md:text-xs">{label}</span>
+          </span>
+        ))}
+      </span>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#80f1b8] px-3 py-2 text-xs font-bold text-[#042b1e] transition-colors group-hover:bg-white sm:px-4 md:text-sm">
+        {ar ? 'تفاصيل العرض' : 'View offer'}
+        <ArrowUpRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+      </span>
+    </Link>
   );
 }
 
@@ -2392,9 +2412,11 @@ export default function CinematicHomePage() {
       <CinematicStyles />
       <ScrollProgress />
       <CinematicNav onScrollTo={scrollTo} />
+      <OfferCountdownProvider>
       <main className="overflow-x-clip">
         <div className="flex flex-col" style={{ minHeight: 'calc(100svh - var(--cin-home-header-height, 80px))' }}>
-          <HomepageAnnouncements showEasyLife={showAnnouncement} />
+          <DecemberAnnouncement />
+          {showAnnouncement && <EasyLifeNotice variant="banner" />}
           <HeroSection onScrollTo={scrollTo} showCompanyIntro={showAnnouncement} />
         </div>
         <TrustBadgesRow />
@@ -2413,6 +2435,7 @@ export default function CinematicHomePage() {
         <FAQSection />
         <CTASection onScrollTo={scrollTo} />
       </main>
+      </OfferCountdownProvider>
       <CinematicFooter />
     </div>
     </HomeMotionContext.Provider>

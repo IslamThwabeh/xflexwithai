@@ -42,6 +42,15 @@ export default function PackageDetails() {
     staleTime: PUBLIC_OFFER_STATE_STALE_MS,
   });
   const trackedPackageView = useRef("");
+  const offerPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pkg?.slug !== 'comprehensive' || window.location.hash !== '#offer') return;
+    const frame = requestAnimationFrame(() => {
+      offerPanel.current?.focus({ preventScroll: true });
+      offerPanel.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pkg?.slug]);
 
   useEffect(() => {
     if (!pkg?.slug) return;
@@ -234,13 +243,20 @@ export default function PackageDetails() {
           </div>
 
           {/* Pricing Card */}
-          <div className="md:col-span-2">
+          <div
+            ref={offerPanel}
+            id={isComprehensive ? 'offer' : undefined}
+            tabIndex={isComprehensive ? -1 : undefined}
+            aria-label={isComprehensive ? (isRTL ? 'تفاصيل الباقة الشاملة' : 'Comprehensive package details') : undefined}
+            className={`md:col-span-2 scroll-mt-24 ${isComprehensive ? 'max-md:order-first' : ''}`}
+          >
             <div className={`rounded-2xl p-6 sticky top-24 ${
               isComprehensive
                 ? 'bg-gradient-to-br from-emerald-800 to-teal-900 text-white shadow-xl shadow-emerald-500/20'
                 : 'bg-white border-2 border-gray-200 shadow-lg'
             }`}>
               <div className="text-center mb-6">
+                {isComprehensive && <h2 className="mb-2 text-base font-semibold">{isRTL ? pkg.nameAr : pkg.nameEn}</h2>}
                 <div className={`text-4xl font-extrabold mb-1 ${isComprehensive ? 'text-white' : 'text-slate-900'}`}>{priceFormatted}</div>
                 <p className={`text-sm ${isComprehensive ? 'text-emerald-100' : 'text-gray-500'}`}>
                   {isLive ? (language === 'ar' ? 'دفعة واحدة • بكج مؤقت ومحدود' : 'One-time purchase • limited cohort') : `${t('home.packages.price')} • ${t('home.packages.lifetime')}`}
@@ -262,7 +278,7 @@ export default function PackageDetails() {
                 </p>
               </div>
 
-              <EasyLifeNotice appearance={isComprehensive ? 'dark' : 'light'} className="mb-5" />
+              {!isComprehensive && <EasyLifeNotice appearance="light" className="mb-5" />}
               {isComprehensive && <><ComprehensiveOffer/><UpgradeCallout /></>}
               {isLive && !liveState?.purchasable ? <Button size="lg" disabled className="w-full font-bold">
                 {language === 'ar' ? 'التسجيل مغلق حالياً' : 'Registration is closed'}
@@ -279,6 +295,7 @@ export default function PackageDetails() {
                   {upgradeEligibility?.isUpgrade ? (language === 'ar' ? 'ترقية إلى الباقة الشاملة' : 'Upgrade to Comprehensive') : t('home.packages.choosePlan')}
                 </Button>
               </Link>}
+              {isComprehensive && <EasyLifeNotice appearance="dark" className="mt-5" />}
             </div>
           </div>
         </div>
