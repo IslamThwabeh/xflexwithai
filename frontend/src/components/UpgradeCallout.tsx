@@ -1,3 +1,4 @@
+import { ComprehensiveOffer } from '@/components/ComprehensiveOffer';
 import { Link } from 'wouter';
 import { ArrowUpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ export default function UpgradeCallout({ compact = false }: { compact?: boolean 
     ? getUpgradeDisplayPricing(eligibility.currentPackageSlug, 'comprehensive', eligibility.upgradePrice)
     : getPackageDisplayPricing('comprehensive', eligibility.purchasePrice, null, eligibility.currency);
 
+  if (isUpgrade&&eligibility.currency==='ILS') pricing.ilsPrice=eligibility.upgradePrice/100;
   return (
     <section className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-start" dir={isRtl ? 'rtl' : 'ltr'}>
       <h2 className="flex items-center gap-2 text-lg font-bold text-emerald-950">
@@ -34,6 +36,7 @@ export default function UpgradeCallout({ compact = false }: { compact?: boolean 
           : `Get LexAI and recommendations for ${formatIlsAmount(pricing.ilsPrice)} once. Already paid? Create your order and upload your receipt so support can review it and issue your activation key.`}
       </p>
       {!isUpgrade && <p className="mt-2 text-sm leading-7 text-emerald-800">{isRtl ? 'هذا شراء للباقة الشاملة بالكامل. يبقى بكج لايف متاحاً بشكل مستقل.' : 'This is a full Comprehensive purchase. Your Live Package stays available separately.'}</p>}
+      {isUpgrade&&!eligibility.pendingOrderId&&<ComprehensiveOffer upgrade compact/>}
       {button}
     </section>
   );

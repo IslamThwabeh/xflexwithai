@@ -1,3 +1,4 @@
+import { grantCopier, type finalTransfer } from './services/comprehensive.service';
 import { eq, desc, and, or, sql, ne, inArray, notInArray, isNotNull, isNull, gte, lte, lt, gt, like, asc, exists, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {orderReceivedCashSql} from './services/order-receipts-sql';
@@ -17315,6 +17316,7 @@ export async function createTradeCopierOrder(
     if (resumed) return hydrate(resumed, true);
   }
   const reuse = async (subscription: TradeCopierSubscription) => {
+    if(subscription.amountIlsMinor===0) throw Error('Trade Copier is already included. Open My Package for linking status.');
     const existing = await getOrderById(subscription.orderId, connection);
     if (!existing || existing.userId !== input.userId)
       throw new Error("The saved copier order needs review.");
@@ -17421,7 +17423,7 @@ export async function listTradeCopierSubscriptions(input?: {
     status: tradeCopierSubscriptions.status,
     serviceKey: tradeCopierSubscriptions.serviceKey,
     amountIlsMinor: tradeCopierSubscriptions.amountIlsMinor,
-    receivedIlsMinor:sql<number>`${sql.raw(orderReceivedCashSql('"trade_copier_subscriptions"."order_id"'))}`,
+    receivedIlsMinor:sql<number>`CASE WHEN ${tradeCopierSubscriptions.amountIlsMinor}=0 THEN 0 ELSE ${sql.raw(orderReceivedCashSql('"trade_copier_subscriptions"."order_id"'))} END`,
     accessDays: tradeCopierSubscriptions.accessDays,
     startsAt: tradeCopierSubscriptions.startsAt,
     endsAt: tradeCopierSubscriptions.endsAt,
@@ -17489,6 +17491,7 @@ export async function updateTradeCopierSubscription(input: {
     updatedAt: now,
   };
 
+  if(requiresApproval&&current.amountIlsMinor===0&&await db.$client.prepare("SELECT 1 FROM account_refunds WHERE order_id=? OR registration_key_id IN (SELECT id FROM registrationKeys WHERE orderId=?) LIMIT 1").bind(current.orderId,current.orderId).first())throw Error('Refunded Copier access requires review.');
   if (status === 'active' && current.status !== 'active') {
     updates.startsAt = current.startsAt || now;
     updates.endsAt = current.endsAt || addUtcDays(nowDate, Number(current.accessDays || TRADE_COPIER_DEFAULT_ACCESS_DAYS)).toISOString();
@@ -17911,6 +17914,7 @@ export async function getOrderPaymentConfirmation(orderId: number, database?: an
 }
 
 export type ConfirmOrderPaymentInput = {
+  comprehensive?:Awaited<ReturnType<typeof finalTransfer>>;
   order: Order;
   actorType: 'admin' | 'staff';
   actorId: number;
@@ -17965,7 +17969,7 @@ export async function confirmOrderPayment(input: ConfirmOrderPaymentInput, datab
   if (!Number.isSafeInteger(input.baseAmountIlsMinor) || input.baseAmountIlsMinor <= 0) {
     throw new Error('A documented positive ILS amount is required for financial confirmation.');
   }
-  if ((currency === 'ILS' || currency === 'NIS') && input.baseAmountIlsMinor !== amountMinor) {
+  if ((currency === 'ILS' || currency === 'NIS') && !input.comprehensive && input.baseAmountIlsMinor !== amountMinor) {
     throw new Error('ILS orders must use the exact order total as the confirmed ILS amount.');
   }
 
@@ -17977,7 +17981,7 @@ export async function confirmOrderPayment(input: ConfirmOrderPaymentInput, datab
     : null;
   const confirmationValues = {
     orderId: input.order.id,
-    paidAt: input.paidAt,
+    paidAt: input.comprehensive?.paidAt ?? input.paidAt,
     paymentMethod: input.order.paymentMethod,
     paymentReference,
     rationale: input.rationale.trim(),
@@ -18027,6 +18031,7 @@ export async function confirmOrderPayment(input: ConfirmOrderPaymentInput, datab
   try {
     const paymentStatements = [
       db.update(orders).set({
+        ...input.comprehensive?.invoice,
         status: 'completed',
         paymentReference: paymentReference ?? undefined,
         // Compatibility-only operational timestamp. Financial reporting uses paidAt below.
@@ -18042,7 +18047,9 @@ export async function confirmOrderPayment(input: ConfirmOrderPaymentInput, datab
     if (input.approvalGuard) {
       const client = db.$client as D1Database;
       await client.batch([client.prepare(input.approvalGuard.sql).bind(...input.approvalGuard.params),
-        ...paymentStatements.map(statement => { const built=statement.toSQL(); return client.prepare(built.sql).bind(...built.params); })]);
+        ...(input.comprehensive?.statements??[]).map(s=>client.prepare(s.sql).bind(...s.params)),
+        ...paymentStatements.map(statement => { const built=statement.toSQL(); return client.prepare(built.sql).bind(...built.params); }),
+        ...(input.comprehensive?[grantCopier(client,input.order.id)]:[])]);
     } else await db.batch(paymentStatements);
   } catch (error) {
     // A retried request can race after a successful batch. The immutable
@@ -18690,7 +18697,7 @@ export async function getOrderPackageConfigurationSummaries(orderIds: number[]) 
       recommendationsProjectedEndAt: orderRenewalDetails.recommendationsProjectedEndAt,
       lexaiProjectedEndAt: orderRenewalDetails.lexaiProjectedEndAt,
       pricingFormatVersion: orderPricingSnapshots.formatVersion,
-      grossSubtotalMinor: orderPricingSnapshots.grossSubtotalMinor,
+      grossSubtotalMinor: sql<number|null>`coalesce((SELECT total FROM comprehensive_settled_prices WHERE order_id=${orderItems.orderId}),${orderPricingSnapshots.grossSubtotalMinor})`,
       grossDiscountMinor: orderPricingSnapshots.grossDiscountMinor,
     })
     .from(orderItems)

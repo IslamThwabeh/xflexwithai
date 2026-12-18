@@ -1,3 +1,4 @@
+import {renewCopiers,retryIncludedCopiers} from "../services/comprehensive.service";
 import type { D1Database, ExecutionContext, KVNamespace, R2Bucket, ScheduledController } from "@cloudflare/workers-types";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { cleanupPendingExpertImages } from '../services/live-expert.service';
@@ -1488,6 +1489,7 @@ export default {
       }
 
       if (scheduledMinute === 0) {
+        try { await renewCopiers(env.DB); await retryIncludedCopiers(env.DB); } catch {logger.error('[CRON] Copier term renewal failed');}
         const stats = await db.getEmailOutboxStats(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
         if (stats.deadLetter > 0 || stats.pending + stats.failed > 100) {
           await db.notifyStaffByEvent("email_delivery_anomaly", {

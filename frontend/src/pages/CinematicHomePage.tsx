@@ -1,3 +1,4 @@
+import { ComprehensiveOffer,useOfferClock } from '@/components/ComprehensiveOffer';
 /**
  * Production homepage with the cinematic XFlex landing experience.
  * Includes the premium fintech visual system, compact Gifts/Articles bridge,
@@ -1831,7 +1832,8 @@ function PackagesSection() {
   const { language, isRTL } = useLanguage();
   const isArabic = language === 'ar';
   const basicPricing         = getPackageDisplayPricing('basic',         20000, 5000);
-  const comprehensivePricing = getPackageDisplayPricing('comprehensive', 50000, 10000);
+  const clock=useOfferClock();
+  const comprehensivePricing = getPackageDisplayPricing('comprehensive', clock?.amount??0, 35000,'ILS');
   const { data: liveState } = trpc.packages.livePublicState.useQuery(undefined, {
     staleTime: PUBLIC_OFFER_STATE_STALE_MS,
   });
@@ -1949,16 +1951,17 @@ function PackagesSection() {
 
                 <div className="mt-6 flex flex-wrap items-end gap-3">
                   <span className="text-5xl font-extrabold tracking-[-0.04em] text-[#00C176] cin-stat-num">
-                    {formatIlsAmount(pkg.pricing.ilsPrice)}
+                    {pkg.id==='comprehensive'&&!clock?'…':formatIlsAmount(pkg.pricing.ilsPrice)}
                   </span>
                   <span className="pb-1 text-sm font-semibold text-white/45">
-                    {isArabic ? 'دفعة واحدة شاملة ضريبة القيمة المضافة' : 'One payment incl. VAT'}
+                    {isArabic ? 'شامل ضريبة القيمة المضافة' : 'VAT included'}
                   </span>
                 </div>
                 <p className="mt-1.5 text-sm text-white/48">
                   {isArabic ? `التعليم مدى الحياة · تجديد شهري ${renewalPrice}` : `Lifetime learning · monthly renewal ${renewalPrice}`}
                 </p>
 
+                {pkg.id==='comprehensive'&&<ComprehensiveOffer/>}
                 <ul className="mt-6 space-y-3">
                   {pkg.features.map((feat) => (
                     <li key={feat} className="flex items-start gap-2.5 text-sm text-white/72">

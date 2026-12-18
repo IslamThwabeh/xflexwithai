@@ -1,3 +1,4 @@
+import { ComprehensiveOffer } from '@/components/ComprehensiveOffer';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useLocation } from 'wouter';
 import { ArrowLeft, Building2, ShieldCheck, Gift, Loader2, Tag, X, CheckCircle, LogIn, UserPlus } from 'lucide-react';
@@ -445,7 +446,8 @@ export default function Checkout() {
             </div>}
 
             {/* Coupons remain disabled for the native-ILS Live product until an ILS coupon policy is approved. */}
-            {!isLive && <>
+            {pkg.slug==='comprehensive'&&<ComprehensiveOffer/>}
+            {!isLive && pkg.slug!=='comprehensive' && <>
             {/* Coupon Code */}
             <div className="bg-white border border-slate-200 rounded-[28px] p-6 shadow-[0_14px_36px_rgba(15,23,42,0.05)]">
               <div className="flex items-center gap-2 mb-3">

@@ -1,3 +1,4 @@
+import {commercialQuote,offerEnd} from './comprehensiveOffer';
 export type PackageKeyPricingPackage = {
   id: number;
   price: number;
@@ -90,6 +91,7 @@ export function getSuggestedPackageKeyPriceIls(
     return selectedPackage.price / 100;
   }
 
+  if(selectedPackage.slug==='comprehensive'&&!options?.isRenewal&&new Date().toISOString()>=offerEnd)return commercialQuote(!!options?.isUpgrade).amount/100;
   const canonicalPricing = getCanonicalPackageKeyPricing(selectedPackage, options);
   if (canonicalPricing) return canonicalPricing.ils;
 

@@ -1,3 +1,4 @@
+import {MyCopier,useOfferClock} from '@/components/ComprehensiveOffer';
 import UpgradeCallout from '@/components/UpgradeCallout';
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
@@ -33,7 +34,9 @@ export default function StudentPackages() {
   const activationDaysLeft = getPendingActivationDaysLeft(activationStatus?.maxActivationDate);
   const focusRenewal = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('focus') === 'renewal';
   const basicPricing = getPackageDisplayPricing('basic', 20000, 5000);
-  const comprehensivePricing = getPackageDisplayPricing('comprehensive', 50000, 10000);
+  const quote=useOfferClock();
+  const {data:reminders}=trpc.reservations.reminders.useQuery(undefined,{enabled:!!quote&&quote.now<quote.balanceDeadline});
+  const comprehensivePricing = getPackageDisplayPricing('comprehensive', quote?.amount??0, 35000,'ILS');
 
   const lexaiService = serviceAccess?.lexai;
   const recommendationService = serviceAccess?.recommendation;
@@ -123,6 +126,8 @@ export default function StudentPackages() {
           <h1 className="text-2xl font-bold">{isRtl ? 'باقتي' : 'My Package'}</h1>
         </div>
 
+        <MyCopier/>
+        {reminders?.map(r=><a key={r.id} href={'/orders/'+r.id} className="mb-4 block rounded-xl bg-amber-50 p-4 text-sm font-semibold text-amber-950 underline">{isRtl?`السعر محجوز · أكمل دفع ₪${r.remaining/100} حتى نهاية 31 يناير 2027 بتوقيت فلسطين. عرض الطلب`:`Price reserved · pay ₪${r.remaining/100} by 31 January 2027, Palestine time. View order`}</a>)}
         {/* Current Package Status */}
         {hasPackage && hasExpiredTimedAccess && (
           <div className={`rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-6 mb-8 ${focusRenewal ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-[var(--color-xf-cream)]' : ''}`}>
@@ -534,7 +539,7 @@ export default function StudentPackages() {
               <CardTitle className="flex items-start justify-between gap-3">
                 <span>{isRtl ? 'الباقة الشاملة' : 'Comprehensive Package'}</span>
                 <span className="text-end">
-                  <span className="block text-2xl font-bold text-emerald-600">{formatIlsAmount(comprehensivePricing.ilsPrice)}</span>
+                  <span className="block text-2xl font-bold text-emerald-600">{quote?formatIlsAmount(comprehensivePricing.ilsPrice):'…'}</span>
                 </span>
               </CardTitle>
             </CardHeader>

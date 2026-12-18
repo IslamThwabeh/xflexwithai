@@ -1,3 +1,4 @@
+import {CustomerBalance,isCampaignOrder} from '@/components/Reservation';
 import { Link, useParams } from 'wouter';
 import { ArrowLeft, ShoppingBag, Upload, CheckCircle, Clock, FileText, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -279,7 +280,7 @@ export default function OrderDetail() {
 
           {/* Price breakdown */}
           <div className="border-t pt-4">
-            <OrderPriceBreakdown order={order} />
+            {isCampaignOrder(order)?<CustomerBalance id={order.id}/>:<OrderPriceBreakdown order={order} />}
           </div>
         </div>
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach,beforeEach, describe, expect, it, vi } from "vitest";
 import type { D1Database } from "@cloudflare/workers-types";
 import { getTableColumns } from "drizzle-orm";
 import { packages } from "../database/schema-sqlite";
@@ -98,12 +98,23 @@ describe("customer checkout through the actual SQLite persistence boundary", () 
     expect(retry.checkoutIntentReused).toBe(true);
     expect(await count('orders')).toBe(1);
   });
+  afterEach(()=>{vi.useRealTimers()});
+  it('rejects campaign coupons and stale quotes, stores the exact ILS purchase',async()=>{
+    vi.setSystemTime(new Date('2027-01-01T00:05:00Z'));
+    await expect(caller().orders.create(input())).rejects.toMatchObject({code:'BAD_REQUEST'});
+    await expect(caller().coupons.validate({packageId:2,subtotal:250000,code:'SAVE10'})).rejects.toMatchObject({code:'BAD_REQUEST'});
+    const req={...input(),couponCode:undefined,expectedQuote:{currency:'ILS' as const,vatRate:16,grossSubtotalMinor:170000,grossDiscountMinor:0}};
+    await expect(caller().orders.create(req)).rejects.toMatchObject({code:'CONFLICT'});
+    req.expectedQuote.grossSubtotalMinor=250000;
+    expect(await caller().orders.create(req)).toMatchObject({currency:'ILS',totalAmount:250000});
+  });
   beforeEach(async () => {
+    vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-11-20T10:00:00Z'));
     vi.clearAllMocks();
     binding = await checkoutIntentDatabase();
     queries = [];
     const columns = Object.values(getTableColumns(packages));
-    await binding.exec(`CREATE TABLE packages(${columns.map(column => `"${column.name}" ${column.getSQLType()}${column.primary ? " PRIMARY KEY" : ""}`).join(",")});
+    await binding.exec(`CREATE TABLE comprehensive_settled_prices(order_id INTEGER PRIMARY KEY,total INTEGER); CREATE TABLE packages(${columns.map(column => `"${column.name}" ${column.getSQLType()}${column.primary ? " PRIMARY KEY" : ""}`).join(",")});
     INSERT INTO packages(id,slug,packageType,nameEn,nameAr,isPublished,price,currency)VALUES(2,'comprehensive','standard','Comprehensive','الشاملة',1,50000,'USD');`);
     const connection = await db.getDb({ DB: proxy });
     expect(connection?.$client).toBe(proxy);

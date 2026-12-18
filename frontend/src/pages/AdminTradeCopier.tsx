@@ -82,6 +82,14 @@ type RowDraft = SettlementAdjustment & {
 export default function AdminTradeCopier() {
   const { language } = useLanguage();
   const isAr = language === "ar";
+  const policies=trpc.tradeCopier.policies.useQuery();
+  const change=trpc.tradeCopier.setRenewal.useMutation({onSuccess:()=>void policies.refetch(),onError:e=>toast.error(e.message)});
+  function renewal(id:number){
+    if(!policies.data?.admin)return null;
+    const enabled=!policies.data.disabled.includes(id);
+    const label=id?(isAr?'التجديد التلقائي':'Auto-renew'):(isAr?'التجديد التلقائي لجميع الحسابات':'Global automatic renewal');
+    return <Button variant="outline" size="sm" disabled={change.isPending} onClick={()=>{if(window.confirm(isAr?'تغيير التجديد المستقبلي؟':'Change future renewal?'))change.mutate({id,enabled:!enabled})}}>{label} · {enabled?(isAr?'مفعّل':'On'):(isAr?'متوقف':'Off')}</Button>
+  }
   const utils = trpc.useUtils();
   const [filter, setFilter] = useState<CopierStatus | "">("");
   const [drafts, setDrafts] = useState<Record<number, RowDraft>>({});
@@ -198,7 +206,7 @@ export default function AdminTradeCopier() {
 
   return (
     <DashboardLayout>
-      <main className="space-y-6 p-6" dir={isAr ? "rtl" : "ltr"}>
+      <main className="space-y-6 p-6" dir={isAr ? "rtl" : "ltr"}>{renewal(0)}
         <section className="rounded-2xl border bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -335,7 +343,7 @@ export default function AdminTradeCopier() {
                           <Badge className={statusClass[status]}>
                             {statusLabels[status][language]}
                           </Badge>
-                          <Badge variant="outline">#{row.orderId}</Badge>
+                          <Badge variant="outline">#{row.orderId}</Badge><Badge variant="outline">{row.serviceKey==='december_gift'?(isAr?'هدية ديسمبر':'December gift'):row.serviceKey==='comprehensive'?(isAr?'ضمن الشاملة':'Included'): (isAr?'مستقل':'Standalone')}</Badge>{renewal(row.id)}
                         </div>
                         <p className="mt-1 text-sm text-slate-500" dir="ltr">
                           {row.userEmail}{" "}

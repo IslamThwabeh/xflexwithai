@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach,beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../backend/db", async () => ({
   ...(await vi.importActual<typeof import("../backend/db")>("../backend/db")),
@@ -54,7 +54,14 @@ const input = () => ({
   termsAcceptedVersion: CURRENT_TERMS_VERSION,
 });
 
+afterEach(()=>{vi.useRealTimers()});
+it('uses the new ILS upgrade quote from January',async()=>{
+  vi.setSystemTime(new Date('2027-01-01T00:05:00Z'));
+  const result=await caller().upgrade.createOrder({...input(),expectedQuote:{currentPackageId:1,amountMinor:180000}});
+  expect(result).toMatchObject({currency:'ILS',totalAmount:180000});
+});
 beforeEach(() => {
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-11-20T10:00:00Z'));
   vi.resetAllMocks();
   vi.mocked(db.notifyStaffByEvent).mockResolvedValue(undefined);
   vi.mocked(db.getUserTermsAcceptanceStatus).mockResolvedValue({

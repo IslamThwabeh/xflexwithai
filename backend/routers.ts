@@ -1,3 +1,5 @@
+import { booking, currentPackage, finalTransfer,recordBooking } from './services/comprehensive.service';
+import {commercialQuote,offerStart,transferInstant} from '../shared/comprehensiveOffer';
 import {ORDER_GIFT_ISSUANCE_PENDING_MESSAGE} from '../shared/orderApprovalErrors';
 import { getBrokerProofPrompt } from './services/broker-proof-prompt.service';
 import { ACADEMY_AI_MODEL } from './_core/openaiModels';
@@ -7285,10 +7287,11 @@ export const appRouter = router({
   // PACKAGES (public + admin)
   // =============================================
   packages: router({
+    offerClock: publicProcedure.query(()=>commercialQuote(false)),
     // Public: list published packages
     list: publicProcedure.query(async () => {
       const [allPackages, live] = await Promise.all([db.getAllPackages(false), getLivePackageContext()]);
-      return allPackages.filter((pkg) => isPublicStandardPackage(pkg) || (pkg.packageType === 'live' && live.availability.visible));
+      return allPackages.filter((pkg) => isPublicStandardPackage(pkg) || (pkg.packageType === 'live' && live.availability.visible)).map(currentPackage);
     }),
 
     // Public: get single package by slug
@@ -7303,7 +7306,7 @@ export const appRouter = router({
         } else if (!isPublicStandardPackage(pkg)) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Package not found' });
         }
-        return pkg;
+        return currentPackage(pkg);
       }),
 
     // Public: get single package by id
@@ -7318,7 +7321,7 @@ export const appRouter = router({
         } else if (!isPublicStandardPackage(pkg)) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Package not found' });
         }
-        return pkg;
+        return currentPackage(pkg);
       }),
 
     // Public: get courses in a package
@@ -8072,7 +8075,8 @@ export const appRouter = router({
 
         for (const item of input.items) {
           if (item.itemType === 'package' && item.packageId) {
-            const pkg = await db.getPackageById(item.packageId);
+            const original = await db.getPackageById(item.packageId);
+            const pkg = original && currentPackage(original);
             if (!pkg) throw new TRPCError({ code: 'NOT_FOUND', message: `Package ${item.packageId} not found` });
             let itemPrice = pkg.price;
             if (pkg.packageType === 'live') {
@@ -8120,7 +8124,7 @@ export const appRouter = router({
         let grossDiscount = 0;
         let appliedCouponRow: NonNullable<Awaited<ReturnType<typeof db.getCouponByCode>>> | undefined;
         if (input.couponCode) {
-          if (orderCurrency !== 'USD') {
+          if ((new Date().toISOString()>=offerStart&&resolvedItems.some(i=>i.packageSlug==='comprehensive')) || orderCurrency !== 'USD') {
             throw new TRPCError({ code: 'BAD_REQUEST', message: 'Coupons are not configured for this package currency.' });
           }
           const coupon = await db.getCouponByCode(input.couponCode);
@@ -8144,6 +8148,8 @@ export const appRouter = router({
         }
 
         const now = new Date().toISOString(), item = resolvedItems[0];
+        if(item?.packageSlug==='comprehensive' && now>=offerStart && (subtotal!==commercialQuote(false,now).amount || !input.expectedQuote))
+          throw new TRPCError({code:'CONFLICT',message:'Refresh and confirm the current Comprehensive quote.'});
         if (!item) throw new TRPCError({ code: 'BAD_REQUEST', message: 'A valid package is required.' });
         const saved = await checkoutOperation(() => db.createCheckoutOrder({ intent, order: {
           userId: ctx.user.id,
@@ -8189,7 +8195,7 @@ export const appRouter = router({
         const totalIlsAr = new Intl.NumberFormat('ar-IL', { style: 'currency', currency: 'ILS' }).format(totalIls);
         const [orderEmailResult, adminOrderEmailResult] = await Promise.allSettled([
           sendOrderConfirmationEmail(ctx.user.email, {
-            orderId: order.id, packageName, totalIls, paymentMethod: input.paymentMethod,
+            orderId: order.id, packageName, totalIls, paymentMethod: input.paymentMethod, comprehensive:packageSlug==='comprehensive',
           }),
           sendAdminNewOrderNotification({
             orderId: order.id, userEmail: ctx.user.email, packageName, totalIls, paymentMethod: input.paymentMethod,
@@ -8537,6 +8543,7 @@ export const appRouter = router({
         let keySupportDelivered: boolean | null = null;
         let approvalGuard: ReviewStatement | undefined;
         let settlementDecision:SettlementDecision|undefined;
+        let comprehensive:Awaited<ReturnType<typeof finalTransfer>>|undefined;
 
         // Financial confirmation is persisted before the email-bound
         // entitlement credential. Redemption remains operational only.
@@ -8589,7 +8596,11 @@ export const appRouter = router({
             const payment=input.financialPayment!;
             const decision={receivedIlsMinor:payment.baseAmountIlsMinor,adjustmentReason:payment.adjustmentReason,
               waiveRemainder:payment.waiveRemainder,complimentaryConfirmed:payment.complimentaryConfirmed};
-            try{const checked=validateSettlement(expectedIlsMinor,decision);if(checked.kind!=='paid')settlementDecision=decision;}
+            if(approvalPackages.some(pkg=>pkg?.slug==='comprehensive')&&order.transactionPurpose!=='renewal'&&new Date().toISOString()>=offerStart){
+              if(!payment.paidAt||payment.waiveRemainder||payment.complimentaryConfirmed)throw new TRPCError({code:'BAD_REQUEST',message:'A verified full transfer is required for Comprehensive.'});
+              const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+              comprehensive=await finalTransfer(client,order,payment.baseAmountIlsMinor,new Date(payment.paidAt).toISOString());
+            }else try{const checked=validateSettlement(expectedIlsMinor,decision);if(checked.kind!=='paid')settlementDecision=decision;}
             catch(error){throw new TRPCError({code:'BAD_REQUEST',message:(error as Error).message});}
             if(payment.baseAmountIlsMinor>0&&!payment.paidAt)throw new TRPCError({code:'BAD_REQUEST',message:'The actual receiving date is required for a cash payment.'});
           }
@@ -8654,7 +8665,8 @@ export const appRouter = router({
                   baseAmountIlsMinor: input.financialPayment!.baseAmountIlsMinor,
                   approvalGuard,
                 };
-                if(settlementDecision)await db.confirmOrderSettlement({...approval,decision:settlementDecision});
+                if(comprehensive)await db.confirmOrderPayment({...approval,comprehensive});
+                else if(settlementDecision)await db.confirmOrderSettlement({...approval,decision:settlementDecision});
                 else await db.confirmOrderPayment(approval);
               }
               return await db.getOrderById(order.id);
@@ -8923,7 +8935,59 @@ export const appRouter = router({
   // =============================================
   // TRADE COPIER — private sale, external account linking
   // =============================================
+  reservations: router({
+    reminders:protectedProcedure.query(async({ctx})=>{
+      const clock=commercialQuote(false);
+      if(clock.now<offerStart||clock.now>=clock.balanceDeadline)return [];
+      const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+      const rows=await client.prepare(`SELECT o.id FROM orders o WHERE o.userId=? AND o.status IN ('pending','awaiting_confirmation','paid') AND EXISTS(SELECT 1 FROM comprehensive_deposits WHERE order_id=o.id) ORDER BY o.id DESC LIMIT 5`).bind(ctx.user.id).all<{id:number}>();
+      const result:{id:number,remaining:number}[]=[];
+      for(const row of rows.results){
+        const b=await booking(client,row.id,ctx.user.id);
+        if(b?.reserved)result.push({id:row.id,remaining:b.remaining});
+      }
+      return result;
+    }),
+    mine: protectedProcedure.input(z.object({id:z.number().int().positive()})).query(async({ctx,input})=>{
+      const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+      const b=await booking(client,input.id,ctx.user.id);if(!b)return null;
+      const {row,decision,entries,...q}=b;
+      return {...q,entries:entries.map(({paidAt,amount})=>({paidAt,amount})),approved:decision?.approved};
+    }),
+    review:adminOrRoleProcedure(['support','finance_manager','key_manager']).input(z.object({id:z.number().int().positive()})).query(async({ctx,input})=>{
+      const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+      const b=await booking(client,input.id);if(!b)return null;
+      return {...b,finance:ctx.admin?await db.isFinanceOwnerAdmin(ctx.admin.id):await db.hasAnyRole(ctx.user.id,['finance_manager']),canDecide:!!ctx.admin||await db.hasAnyRole(ctx.user.id,['support'])};
+    }),
+    deposit:adminOrRoleProcedure(['finance_manager']).input(z.object({id:z.number().int().positive(),amount:z.number().int().positive().max(250000),bankRef:z.string().trim().min(4).max(100),local:z.string().length(16),reason:z.string().trim().min(5).max(500),reviewVersion:z.string().length(64)})).mutation(async({ctx,input})=>{
+      if(ctx.admin&&!await db.isFinanceOwnerAdmin(ctx.admin.id))throw new TRPCError({code:'FORBIDDEN'});
+      const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+      await recordBooking(client,{...input,paidAt:transferInstant(input.local)},{actorId:ctx.admin?.id??ctx.user.id,actorType:ctx.admin?'admin':'staff'});
+      return {ok:true};
+    }),
+    decide:adminOrRoleProcedure(['support']).input(z.object({id:z.number().int().positive(),approved:z.boolean(),reason:z.string().trim().min(5).max(500)})).mutation(async({ctx,input})=>{
+      const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+      await recordBooking(client,input,{actorId:ctx.admin?.id??ctx.user.id,actorType:ctx.admin?'admin':'staff'});
+      return {ok:true};
+    })
+  }),
   tradeCopier: router({
+    mine: protectedProcedure.query(async({ctx})=>{
+      const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+      return client.prepare("SELECT id,status,service_key AS source,ends_at AS endsAt,NOT EXISTS(SELECT 1 FROM copier_renewal_policy WHERE subscription_id IN (0,t.id) AND enabled=0) AS renew FROM trade_copier_subscriptions t WHERE user_id=? AND status IN ('active','awaiting_external_link','suspended') ORDER BY id DESC LIMIT 1").bind(ctx.user.id).first<{id:number,status:string,source:string,endsAt:string|null,renew:number}>();
+    }),
+    policies:adminOrRoleProcedure(['support','key_manager','finance_manager']).query(async({ctx})=>{
+      const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+      return {admin:!!ctx.admin,disabled:(await client.prepare('SELECT subscription_id id FROM copier_renewal_policy WHERE enabled=0').all<{id:number}>()).results.map((r:{id:number})=>r.id)};
+    }),
+    setRenewal:adminProcedure.input(z.object({id:z.number().int().nonnegative(),enabled:z.boolean()})).mutation(async({ctx,input})=>{
+      if(!ctx.admin)throw new TRPCError({code:'FORBIDDEN'});
+      const client=(await db.getDb())?.$client;if(!client)throw Error('Database unavailable');
+      const now=new Date().toISOString(),actor='admin:'+ctx.admin.id;
+      await client.batch([client.prepare('INSERT INTO copier_renewal_policy VALUES(?,?,?,?) ON CONFLICT(subscription_id) DO UPDATE SET enabled=excluded.enabled,updated_at=excluded.updated_at,actor=excluded.actor').bind(input.id,+input.enabled,now,actor),
+       client.prepare('INSERT INTO copier_term_events(subscription_id,action,actor,created_at) VALUES(?,?,?,?)').bind(input.id,input.enabled?'enable':'disable',actor,now)]);
+      return {ok:true};
+    }),
     offer: publicProcedure.query(() => ({
       serviceKey: db.TRADE_COPIER_SERVICE_KEY,
       nameEn: 'Trade Copier',
@@ -9448,7 +9512,8 @@ export const appRouter = router({
       .input(z.object({ targetPackageId: z.number().int().positive() }).optional())
       .query(async ({ ctx, input }) => {
         if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
-        return db.checkUpgradeEligibility(ctx.user.id, input?.targetPackageId);
+        const q=await db.checkUpgradeEligibility(ctx.user.id, input?.targetPackageId);
+        return q && new Date().toISOString()>=offerStart?{...q,currency:'ILS',upgradePrice:commercialQuote(true).amount,purchasePrice:commercialQuote(false).amount,renewalPrice:35000}:q;
       }),
 
     // Student: create an upgrade order
@@ -9482,8 +9547,13 @@ export const appRouter = router({
           if (existingOrder) return { ...await checkoutOperation(() => db.registerCheckoutIntentOrder(intent, existingOrder.id)), checkoutIntentReused: true };
         }
 
-        const { grossSubtotalMinor, grossDiscountMinor, formatVersion, ...invoice } = getCheckoutInvoiceAmounts(eligibility.upgradePrice, 0);
-        if (input.expectedQuote && (input.expectedQuote.amountMinor !== eligibility.upgradePrice || input.expectedQuote.currentPackageId !== eligibility.currentPackageId)) {
+        const current= commercialQuote(true);
+        const useIls=current.now>=offerStart;
+        const currency=useIls?'ILS' as const:'USD' as const;
+        const upgradeAmount=useIls?current.amount:eligibility.upgradePrice;
+        if(useIls&&!input.expectedQuote)throw new TRPCError({code:'CONFLICT',message:'Refresh your upgrade quote.'});
+        const { grossSubtotalMinor, grossDiscountMinor, formatVersion, ...invoice } = getCheckoutInvoiceAmounts(upgradeAmount, 0);
+        if (input.expectedQuote && (input.expectedQuote.amountMinor !== upgradeAmount || input.expectedQuote.currentPackageId !== eligibility.currentPackageId)) {
           throw new TRPCError({ code: 'CONFLICT', message: 'The upgrade quote changed. Refresh it and review the new price before submitting.' });
         }
         const { totalAmount } = invoice, now = new Date().toISOString();
@@ -9491,7 +9561,7 @@ export const appRouter = router({
           userId: ctx.user.id,
           status: 'pending',
           ...invoice,
-          currency: 'USD',
+          currency: currency,
           paymentMethod: input.paymentMethod,
           isGift: false,
           giftEmail: null,
@@ -9506,15 +9576,15 @@ export const appRouter = router({
           termsAcceptedUserAgent,
           createdAt: now,
           updatedAt: now,
-        }, item: { itemType: 'package', packageId: input.targetPackageId, courseId: null, priceAtPurchase: totalAmount, currency: 'USD', transactionPurpose: 'upgrade' } }));
+        }, item: { itemType: 'package', packageId: input.targetPackageId, courseId: null, priceAtPurchase: totalAmount, currency, transactionPurpose: 'upgrade' } }));
         const order = saved.order;
         if (saved.idempotent) return { ...order, checkoutIntentReused: true };
 
         // In Workers, detached promises can be dropped before the provider call completes.
-        const totalUsd = totalAmount / 100;
+        const totalUsd = currency==='USD'?totalAmount/100:null;
         const totalIls = getOrderDisplayTotalIls({
           totalAmount,
-          currency: 'USD',
+          currency,
           packageSlug: 'comprehensive',
           isUpgrade: true,
         });
@@ -9522,7 +9592,7 @@ export const appRouter = router({
         const totalIlsAr = new Intl.NumberFormat('ar-IL', { style: 'currency', currency: 'ILS' }).format(totalIls);
         const [upgradeOrderEmailResult, upgradeAdminEmailResult] = await Promise.allSettled([
           sendOrderConfirmationEmail(ctx.user.email, {
-            orderId: order.id, packageName: `Upgrade: ${eligibility.targetPackageName}`,
+            orderId: order.id, packageName: `Upgrade: ${eligibility.targetPackageName}`, comprehensive:true,
             totalIls, paymentMethod: input.paymentMethod,
           }),
           sendAdminNewOrderNotification({
@@ -9581,6 +9651,7 @@ export const appRouter = router({
       .query(async ({ input }) => {
         const coupon = await db.getCouponByCode(input.code);
         if (!coupon) throw new TRPCError({ code: 'NOT_FOUND', message: 'Coupon not found' });
+        if(input.packageId && (await db.getPackageById(input.packageId))?.slug==='comprehensive')throw new TRPCError({code:'BAD_REQUEST',message:'Comprehensive is not eligible for coupons.'});
         const result = db.validateCoupon(coupon, input.subtotal, input.packageId);
         if (!result.valid) throw new TRPCError({ code: 'BAD_REQUEST', message: result.error || 'Invalid coupon' });
         const discount = db.calculateDiscount(coupon, input.subtotal);

@@ -1,3 +1,4 @@
+import { ComprehensiveOffer } from '@/components/ComprehensiveOffer';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { ArrowLeft, ArrowUpCircle, Building2, ShieldCheck, Loader2 } from 'lucide-react';
@@ -115,7 +116,7 @@ export default function Upgrade() {
   }
 
   const upgradePricing = getUpgradeDisplayPricing(eligibility.currentPackageSlug, 'comprehensive', eligibility.upgradePrice, eligibility.renewalPrice);
-  // Display in ILS. Backend still records the order in USD; final amount is confirmed at payment.
+  if(eligibility.currency==='ILS') upgradePricing.ilsPrice=eligibility.upgradePrice/100;
   const totalIls = upgradePricing.ilsPrice;
   const vatRate = 16;
   const vatIls = totalIls * vatRate / (100 + vatRate);
@@ -124,7 +125,7 @@ export default function Upgrade() {
   return (
     <ClientLayout>
       <div className="bg-[var(--color-xf-cream)] py-10 md:py-14" dir={isRtl ? 'rtl' : 'ltr'}>
-        <div className="max-w-5xl mx-auto px-4">
+        <div className="max-w-5xl mx-auto px-4"><ComprehensiveOffer upgrade/>
           <div className="mb-8 rounded-[28px] border border-slate-200 bg-white px-6 py-6 shadow-[0_16px_40px_rgba(15,23,42,0.05)] md:px-8 md:py-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>

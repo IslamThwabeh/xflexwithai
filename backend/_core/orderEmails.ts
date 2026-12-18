@@ -128,6 +128,7 @@ export async function sendJobInterviewInviteEmail(to: string, candidateName?: st
 
 /** Sent when a new order is created */
 export async function sendOrderConfirmationEmail(to: string, data: {
+  comprehensive?:boolean;
   orderId: number;
   packageName: string;
   totalIls: number;
@@ -148,6 +149,7 @@ export async function sendOrderConfirmationEmail(to: string, data: {
       <tr><td style="padding:8px 0;color:#888;">المبلغ / Total</td><td style="padding:8px 0;font-weight:bold;text-align:left;">₪${data.totalIls.toLocaleString('en-US', { maximumFractionDigits: 2 })}</td></tr>
       <tr><td style="padding:8px 0;color:#888;">طريقة الدفع / Payment</td><td style="padding:8px 0;text-align:left;">${paymentLabel}</td></tr>
     </table>
+    ${data.comprehensive ? '<p>تحقّق من الرصيد قبل التحويل. يعتمد السعر على تاريخ التحويل الفعلي بتوقيت فلسطين. يشمل الاشتراك الناسخ لمدة سنة من الربط الخارجي مع تجديد تلقائي دون رسوم اشتراك إضافية ونسبة من الأرباح وفق الاتفاقية.</p><p dir="ltr">Check your balance before transferring. Actual transfer dates in Palestine determine eligibility. Trade Copier runs for one year from external linking and renews automatically at no extra subscription fee. Profit sharing applies under the agreement.</p>' : ''}
     ${data.paymentMethod === 'bank_transfer' ? `
     <div style="background:#fef9c3;border:1px solid #fde68a;border-radius:8px;padding:14px;margin:16px 0;">
       <p style="margin:0;color:#854d0e;font-size:14px;">

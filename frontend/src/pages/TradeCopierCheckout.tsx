@@ -165,7 +165,7 @@ export default function TradeCopierCheckout() {
                 </div>
                 <div className="rounded-[22px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
                   <p className="font-semibold">{isRtl ? offer.nameAr : offer.nameEn}</p>
-                  <p className="mt-1 text-emerald-700">{isRtl ? `${offer.accessDays} يوم` : `${offer.accessDays} days`}</p>
+                  <p className="mt-1 text-emerald-700">{offer.accessDays} {isRtl ? 'يوم من الربط، بتجديد تلقائي دون رسوم اشتراك إضافية. تطبّق نسبة من الأرباح وفق الاتفاقية.' : 'days from linking, automatically renewed at no additional subscription fee. Profit sharing applies under the agreement.'}</p>
                   <p className="mt-1 text-emerald-700">{formatIlsAmount(totalIls)}</p>
                 </div>
               </div>
@@ -199,7 +199,7 @@ export default function TradeCopierCheckout() {
                     <li>{isRtl ? 'الناسخ ينسخ صفقات حساب مصدر إلى حسابات تداول مرتبطة عبر مزود أو إعداد خارجي.' : 'The copier copies trades from a source account to linked trading accounts through an external provider or setup.'}</li>
                     <li>{isRtl ? 'نتائج الربح والخسارة قد تختلف حسب حجم الحساب، الإعدادات، سرعة التنفيذ، السبريد، والانزلاق السعري.' : 'Profit and loss results may differ based on account size, settings, execution speed, spread, and slippage.'}</li>
                     <li>{isRtl ? 'لا يوجد ضمان أرباح أو ضمان مطابقة النتائج بين الحساب المصدر وحسابك.' : 'There is no profit guarantee and no guarantee that your account will match the source account results.'}</li>
-                    <li>{isRtl ? 'مدة الوصول لهذا العرض سنة واحدة ما لم يتم الاتفاق كتابياً على خلاف ذلك.' : 'This offer grants one year of access unless otherwise agreed in writing.'}</li>
+                    <li>{isRtl ? 'تبدأ السنة عند الربط الخارجي وتتجدد تلقائياً دون رسوم اشتراك إضافية.' : 'The one-year term starts at external linking and renews automatically without an additional subscription fee.'}</li>
                   </ul>
                 </div>
 

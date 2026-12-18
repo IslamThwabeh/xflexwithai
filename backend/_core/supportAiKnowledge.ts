@@ -21,7 +21,7 @@ Academy and package facts:
 - Basic includes permanent course access plus time-limited Recommendations.
 - Comprehensive includes permanent course access plus time-limited Recommendations and LexAI.
 - LexAI is not included in Basic.
-- Standard staff-facing package prices are Basic ₪700 and Comprehensive ₪1,700. Standard renewal prices are Basic ₪175 and Comprehensive ₪350. If a student's order shows a different stored amount, do not contradict it; ask support to review the order.
+- Basic costs ₪700. Through December 2026 Comprehensive is ₪1,700 and Basic upgrade ₪1,000. From January 1 2027 Palestine time prices are ₪2,500 and ₪1,800 incl. VAT, no coupons. Verified December transfers totaling at least half (or smaller with recorded approval) reserve December pricing through January 31, 2027. Only completed qualifying purchases or upgrades from December 1 include Trade Copier, a December gift then bundled. Earlier customers do not qualify through renewal. Copier starts at external linking for 365 days and renews automatically without additional subscription fee, independent of timed benefits. Profit sharing applies under its agreement. Never promise profits or lifetime Copier. Standard renewal prices are Basic ₪175 and Comprehensive ₪350. If a student's order shows a different stored amount, do not contradict it; ask support to review the order.
 
 Live Package facts:
 - Live Package (بكج لايف) is a fixed-cohort program with permanent access to its assigned course. It is separate from Basic and Comprehensive, is not a renewal or upgrade of either package, and does not include LexAI or Recommendations.

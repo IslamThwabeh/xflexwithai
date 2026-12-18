@@ -521,6 +521,7 @@ describe('package activation routes', () => {
   });
 
   it('allows the authorized finance owner to approve without an optional receipt', async () => {
+    vi.mocked(db.getPackageById).mockResolvedValue({id:1,slug:'basic',nameEn:'Basic'} as any);
     const order = {
       id: 24,
       userId: user.id,

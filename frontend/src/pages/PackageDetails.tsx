@@ -1,3 +1,4 @@
+import { ComprehensiveOffer } from '@/components/ComprehensiveOffer';
 import { localizePublicHref } from '@/lib/publicLocaleHref';
 import { useEffect, useRef } from 'react';
 import { useParams, Link } from 'wouter';
@@ -262,7 +263,7 @@ export default function PackageDetails() {
               </div>
 
               <EasyLifeNotice appearance={isComprehensive ? 'dark' : 'light'} className="mb-5" />
-              {isComprehensive && <UpgradeCallout />}
+              {isComprehensive && <><ComprehensiveOffer/><UpgradeCallout /></>}
               {isLive && !liveState?.purchasable ? <Button size="lg" disabled className="w-full font-bold">
                 {language === 'ar' ? 'التسجيل مغلق حالياً' : 'Registration is closed'}
               </Button> : <Link href={upgradeEligibility?.isUpgrade ? '/upgrade' : localizePublicHref(`/checkout/${pkg.slug}`, language)}>

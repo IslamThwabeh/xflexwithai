@@ -1,3 +1,4 @@
+import {isCampaignOrder} from '@/components/Reservation';
 import { Link } from 'wouter';
 import { ShoppingBag, Clock, CheckCircle, XCircle, ChevronRight, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -97,7 +98,7 @@ export default function MyOrders() {
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="font-bold text-lg">
-                        {formatAdminCurrencyFromIls(order.displayTotalIls, language)}
+                        {isCampaignOrder(order)?(isRtl?'عرض الرصيد':'View balance'):formatAdminCurrencyFromIls(order.displayTotalIls, language)}
                       </span>
                       <ChevronRight className={`w-4 h-4 text-gray-400 ${isRtl ? 'rotate-180' : ''}`} />
                     </div>

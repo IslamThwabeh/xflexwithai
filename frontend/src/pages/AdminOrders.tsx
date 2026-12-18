@@ -1,3 +1,4 @@
+import {Reservation,isCampaignOrder} from "@/components/Reservation";
 import OrderSettlementFields, {
   emptySettlementAdjustment,
 } from "@/components/admin/OrderSettlementFields";
@@ -472,8 +473,8 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
     const currency = String(order.currency || "ILS").toUpperCase();
     const totalAmount = Number(order.totalAmount || 0);
     setFinancialPayment({
-      paidAt: formatApprovalDateTime(new Date()),
-      baseAmountIls: Number(
+      paidAt: isCampaignOrder(order)?'':formatApprovalDateTime(new Date()),
+      baseAmountIls: isCampaignOrder(order)?'':Number(
         order.displayTotalIls ??
           (currency === "ILS" || currency === "NIS" ? totalAmount / 100 : 0)
       ).toFixed(2),
@@ -638,7 +639,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
       return;
     }
     if (!isRetry && !approvalReview) return;
-    if (!isRetry) {
+    if (!isRetry && !isCampaignOrder(issueOrder)) {
       try {
         validateSettlement(
           Math.round(Number(issueOrder.displayTotalIls) * 100),
@@ -677,6 +678,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
     (() => {
       try {
         const amount = parseReceivedIls(financialPayment.baseAmountIls);
+        if(isCampaignOrder(issueOrder))return amount>0&&financialPayment.rationale.trim().length>=5&&Number.isFinite(parseApprovalDateTime(financialPayment.paidAt).getTime());
         validateSettlement(
           Math.round(Number(issueOrder?.displayTotalIls) * 100),
           { receivedIlsMinor: amount, ...settlementAdjustment }
@@ -1093,6 +1095,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                             </div>
                           </div>
                         )}
+                      {isCampaignOrder(order)&&<Reservation id={order.id} key={'booking'+order.id}/>}
                       <OrderRelatedHistory
                         key={`related-${order.id}`}
                         orderId={order.id}
@@ -1146,7 +1149,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                           </div>
                         )}
                         <div className="md:col-span-2">
-                          <OrderPriceBreakdown order={order} audience="admin" />
+                          {isCampaignOrder(order)&&<p className="font-medium">{language==='ar'?'السعر الأصلي عند إنشاء الطلب · راجع الرصيد أعلاه قبل الاعتماد':'Original quote · check current balance above before approval'}</p>}<OrderPriceBreakdown order={order} audience="admin" />
                         </div>
                         <div>
                           <span className="text-gray-500">
@@ -1762,7 +1765,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                   <div className="grid min-w-0 gap-4 sm:grid-cols-2">
                     {parseReceivedIls(financialPayment.baseAmountIls) !== 0 && (
                       <div className="min-w-0 space-y-2">
-                        <Label htmlFor="approval-paid-at">
+                        {isCampaignOrder(issueOrder)&&<p className="font-bold">{language==='ar'?'التحويل الأخير فقط · أدخل وقت التحويل الفعلي بتوقيت فلسطين':'Final transfer only · enter actual transfer time in Palestine'}</p>}<Label htmlFor="approval-paid-at">
                           {language === "ar"
                             ? "تاريخ ووقت تأكيد الدفع *"
                             : "Confirmed payment date/time *"}
@@ -1826,7 +1829,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                       </p>
                     )}
                   <div className="space-y-2">
-                    <OrderSettlementFields
+                    {isCampaignOrder(issueOrder)?<Reservation id={issueOrder.id} summary/>:<OrderSettlementFields
                       quote={Math.round(
                         Number(issueOrder?.displayTotalIls) * 100
                       )}
@@ -1835,7 +1838,7 @@ function OrderWorkspace({ viewerId }: { viewerId: number }) {
                       )}
                       value={settlementAdjustment}
                       onChange={setSettlementAdjustment}
-                    />
+                    />}
                     <Label htmlFor="approval-rationale">
                       {language === "ar"
                         ? "سبب اعتماد الطلب *"
