@@ -685,7 +685,7 @@ function DecemberAnnouncement() {
     <Link
       href={`/${language}/packages/comprehensive#offer`}
       dir={ar ? 'rtl' : 'ltr'}
-      className="group relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-2 border-y border-emerald-300/25 bg-[linear-gradient(105deg,#051914,#09382b_50%,#051914)] px-3 py-2.5 text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-emerald-300 sm:gap-x-7 md:py-3"
+      className="group relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-x-2 min-[360px]:gap-x-5 gap-y-2 border-y border-emerald-300/25 bg-[linear-gradient(105deg,#051914,#09382b_50%,#051914)] px-3 py-2.5 text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-emerald-300 sm:gap-x-7 md:py-3"
     >
       <span className="flex w-full items-center justify-center gap-2.5 text-center sm:w-auto sm:text-start">
         <Gift aria-hidden="true" className="hidden size-8 shrink-0 text-[#70f0b4] min-[380px]:block" strokeWidth={1.7} />
@@ -707,7 +707,7 @@ function DecemberAnnouncement() {
           </span>
         ))}
       </span>
-      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#80f1b8] px-3 py-2 text-xs font-bold text-[#042b1e] transition-colors group-hover:bg-white sm:px-4 md:text-sm">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#80f1b8] px-2 min-[360px]:px-3 py-2 text-xs font-bold text-[#042b1e] transition-colors group-hover:bg-white sm:px-4 md:text-sm">
         {ar ? 'تفاصيل العرض' : 'View offer'}
         <ArrowUpRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
       </span>
