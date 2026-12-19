@@ -1,3 +1,7 @@
+import { PrivacyNotice } from "../frontend/src/components/public/PrivacyNotice";
+import { PackageGuide } from "../frontend/src/components/public/PackageGuide";
+import { FREE_LIBRARY_VIDEOS } from "../shared/freeLibrary";
+import { academyFaq } from "../shared/academyFaq";
 import fs from "node:fs/promises";
 import path from "node:path";
 import React from "react";
@@ -9,12 +13,12 @@ import { RefundPolicyEn } from "../frontend/src/pages/RefundPolicyEn";
 import { TermsOfServiceAr } from "../frontend/src/pages/TermsOfServiceAr";
 import { TermsOfServiceEn } from "../frontend/src/pages/TermsOfServiceEn";
 import {
-  DEFAULT_GA_MEASUREMENT_ID,
   DEFAULT_SOCIAL_IMAGE,
   INDEXNOW_KEY,
   SEO_ROUTES,
   SITE_NAME,
   SITE_ORIGIN,
+  articleSchemas,
   buildPageStructuredData,
   localizedPath,
   type SeoLanguage,
@@ -91,36 +95,6 @@ async function fetchPublishedArticles(): Promise<PublicArticle[]> {
 
 function setMeta(html: string, selector: RegExp, replacement: string) {
   return selector.test(html) ? html.replace(selector, replacement) : html.replace("</head>", `  ${replacement}\n</head>`);
-}
-
-function analyticsMarkup() {
-  const measurementId = process.env.VITE_GA_MEASUREMENT_ID?.trim() || DEFAULT_GA_MEASUREMENT_ID;
-  if (!measurementId) return "";
-  return `
-    <script id="xflex-ga4-script" async src="https://www.googletagmanager.com/gtag/js?id=${escapeHtml(measurementId)}"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      window.gtag = window.gtag || gtag;
-      gtag('js', new Date());
-      gtag('config', '${escapeHtml(measurementId)}', {
-        send_page_view: false,
-        anonymize_ip: true,
-        allow_google_signals: false,
-        allow_ad_personalization_signals: false,
-        page_location: window.location.origin + window.location.pathname,
-        page_referrer: (() => {
-          try {
-            const referrer = new URL(document.referrer);
-            return referrer.origin + referrer.pathname;
-          } catch {
-            return undefined;
-          }
-        })()
-      });
-      window.__xflexAnalyticsConfigured = true;
-      window.__xflexAnalyticsMeasurementId = '${escapeHtml(measurementId)}';
-    </script>`;
 }
 
 function verificationMarkup() {
@@ -218,30 +192,9 @@ function policyBody(language: SeoLanguage, kind: "terms" | "refund-policy") {
 }
 
 function packagePrerenderBody(language: SeoLanguage, routeKey: string) {
-  const isArabic = language === "ar";
-  const isComprehensive = routeKey === "package-comprehensive";
-  if (isArabic) {
-    return `<section aria-labelledby="package-details">
-      <h2 id="package-details">${isComprehensive ? "ماذا تشمل الباقة الشاملة؟" : "ماذا تشمل الباقة الأساسية؟"}</h2>
-      <p>${isComprehensive
-        ? "مسار اكاديمية تداول متكامل يجمع التعليم المنظم، الدعم العملي، أدوات LexAI، والمتابعة المناسبة للمتداول الجاد."
-        : "مسار تأسيسي داخل اكاديمية تداول XFlex يركز على الأساسيات، إدارة رأس المال، التحليل الفني، وبناء خطة تداول عملية."}</p>
-      <h2>لمن صممت هذه الباقة؟</h2>
-      <p>هذه الباقة مناسبة للمتداول الذي يريد خطة واضحة، محتوى تدريجي، ودعم عملي يساعده على اتخاذ قرارات أكثر انضباطا.</p>
-      <p>راجع <a href="/ar/free-content">الدروس المجانية</a> و<a href="/ar/refund-policy">شروط الاشتراك والاسترجاع</a> قبل التسجيل.</p>
-      <p>التداول عالي المخاطر، لذلك نربط كل مسار بتعليم واضح حول وقف الخسارة، حجم الصفقة، والانضباط النفسي بدلاً من تقديم وعود ربح.</p>
-    </section>`;
-  }
-  return `<section aria-labelledby="package-details">
-    <h2 id="package-details">${isComprehensive ? "What does the comprehensive package include?" : "What does the basic package include?"}</h2>
-    <p>${isComprehensive
-      ? "A complete XFlex path combining structured education, practical support, LexAI tools, and guided follow-up for serious learners."
-      : "A foundation path focused on market basics, capital management, technical analysis, and building a practical trading plan."}</p>
-    <h2>Who is this package for?</h2>
-    <p>This package fits traders who want a clear roadmap, progressive learning content, and practical support to make more disciplined decisions.</p>
-    <p>Review the <a href="/en/free-content">free lessons</a> and <a href="/en/refund-policy">subscription and refund policy</a> before enrolling.</p>
-    <p>Trading is high risk, so each path teaches stop-loss discipline, position sizing, and emotional control instead of profit promises.</p>
-  </section>`;
+  return renderToStaticMarkup(React.createElement(PackageGuide, {
+    ar: language === "ar", comprehensive: routeKey === "package-comprehensive",
+  }));
 }
 
 /**
@@ -263,9 +216,13 @@ function staticRoutePrerenderBody(language: SeoLanguage, routeKey: string) {
         ? `<section><h2>ما الذي تجده في الفعاليات؟</h2><p>تجمع الفعاليات التعليمية بين شرح المفاهيم، التحليل، إدارة المخاطر والأسئلة العملية. تختلف المواعيد والتسجيل حسب الحدث المنشور، لذلك راجع التفاصيل أو <a href="/ar/contact">تواصل مع الفريق</a> قبل الحضور.</p><h2>قبل المشاركة</h2><p>اطّلع على <a href="/ar/free-content">المحتوى المجاني</a> و<a href="/ar/risk-disclosure">إفصاح مخاطر التداول</a> لتعرف حدود التعليم وما تحتاجه من استعداد.</p></section>`
         : `<section><h2>What to expect from events</h2><p>Educational events combine concept explanations, analysis, risk management, and practical questions. Dates and registration vary by published event, so check the details or <a href="/en/contact">contact the team</a> before attending.</p><h2>Before you join</h2><p>Review the <a href="/en/free-content">free content</a> and <a href="/en/risk-disclosure">trading risk disclosure</a> so you understand the educational scope and preparation required.</p></section>`;
     case "free-content":
-      return isArabic
+      const videos = FREE_LIBRARY_VIDEOS.map(video =>
+        "<li><strong>" + escapeHtml(isArabic ? video.titleAr : video.titleEn) + "</strong> — " +
+        escapeHtml(isArabic ? video.descriptionAr : video.descriptionEn) + "</li>"
+      ).join("");
+      return "<ul>" + videos + "</ul>" + (isArabic
         ? `<section><h2>ابدأ من الموارد المفتوحة</h2><p>تضم هذه الصفحة فيديوهات وأدلة قصيرة تساعدك على مراجعة أساسيات السوق، إدارة المخاطر والانضباط قبل اختيار برنامج مدفوع. استخدمها للتعلم والمقارنة، وليس كضمان لنتيجة مالية.</p><h2>خطوة تالية</h2><p>بعد بناء أساس أولي، اقرأ <a href="/ar/articles">المقالات التعليمية</a> أو قارن <a href="/ar/packages/basic">مسارات الباقات</a>، وتحقق دائماً من <a href="/ar/risk-disclosure">حدود المخاطر</a>.</p></section>`
-        : `<section><h2>Start with open resources</h2><p>This page provides short videos and guides for reviewing market basics, risk management, and discipline before choosing a paid program. Use them for learning and comparison, not as a promise of financial results.</p><h2>Choose a next step</h2><p>After building a foundation, read the <a href="/en/articles">education articles</a> or compare the <a href="/en/packages/basic">package paths</a>, and always review the <a href="/en/risk-disclosure">risk limits</a>.</p></section>`;
+        : `<section><h2>Start with open resources</h2><p>This page provides short videos and guides for reviewing market basics, risk management, and discipline before choosing a paid program. Use them for learning and comparison, not as a promise of financial results.</p><h2>Choose a next step</h2><p>After building a foundation, read the <a href="/en/articles">education articles</a> or compare the <a href="/en/packages/basic">package paths</a>, and always review the <a href="/en/risk-disclosure">risk limits</a>.</p></section>`);
     case "gifts":
       return isArabic
         ? `<section><h2>موارد عملية مجانية</h2><p>تجمع الهدايا روابط إلى مواد بداية مختارة، فيديوهات تعليمية، مقالات، وقوالب تساعدك على تنظيم الدراسة والممارسة. اختر المورد الذي يناسب مستواك ثم دوّن ما تعلمته في خطة واضحة.</p><ul><li><a href="/ar/free-content">مكتبة الفيديوهات المجانية</a> لمراجعة أساسيات السوق وإدارة المخاطر.</li><li><a href="/ar/articles">مقالات تعليم التداول</a> لفهم الوعود المضللة وقنوات التوصيات وسلوك المتداول.</li><li><a href="/ar/events">الفعاليات والورش</a> لمتابعة الجلسات التعليمية القادمة.</li></ul><h2>استخدمها بوعي</h2><p>الموارد التعليمية لا تلغي مخاطر السوق ولا تمثل نصيحة مالية شخصية. ابدأ من المكتبة المجانية، اقرأ المقالات، وراجع <a href="/ar/risk-disclosure">إفصاح المخاطر</a> قبل التداول أو الاشتراك في أي برنامج.</p></section>`
@@ -275,9 +232,9 @@ function staticRoutePrerenderBody(language: SeoLanguage, routeKey: string) {
         ? `<section><h2>كيف يساعدك فريق XFlex؟</h2><p>يمكنك التواصل للاستفسار عن الباقات، التسجيل، الوصول إلى الحساب، الدعم أو المواعيد. أرسل تفاصيل السؤال العامة فقط، ولا ترسل كلمة المرور أو رموز التحقق أو بيانات البطاقة.</p><h2>قبل إرسال الطلب</h2><p>راجع <a href="/ar/faq">الأسئلة الشائعة</a> و<a href="/ar/refund-policy">سياسة الاشتراك والاسترجاع</a>، ثم استخدم القناة الرسمية المناسبة.</p></section>`
         : `<section><h2>How the XFlex team can help</h2><p>Contact us about packages, registration, account access, support, or appointments. Share only general question details; never send passwords, verification codes, or card information.</p><h2>Before contacting us</h2><p>Review the <a href="/en/faq">frequently asked questions</a> and <a href="/en/refund-policy">subscription and refund policy</a>, then use the appropriate official channel.</p></section>`;
     case "faq":
-      return isArabic
-        ? `<section><h2>أسئلة يطرحها المتعلمون</h2><ul><li><strong>هل الأرباح مضمونة؟</strong> لا؛ التداول ينطوي على مخاطر وقد تخسر رأس المال.</li><li><strong>هل المحتوى نصيحة مالية شخصية؟</strong> لا؛ هو تعليم عام لا يراعي وضع كل شخص.</li><li><strong>متى يبدأ الوصول؟</strong> يختلف حسب الباقة وشروط التسجيل الموضحة قبل الدفع.</li><li><strong>هل يمكن طلب استرجاع؟</strong> راجع السياسة المنشورة قبل الاشتراك.</li></ul><p>للتفاصيل، قارن <a href="/ar/packages/basic">الباقات</a> واقرأ <a href="/ar/risk-disclosure">إفصاح المخاطر</a> و<a href="/ar/refund-policy">سياسة الاسترجاع</a>.</p></section>`
-        : `<section><h2>Questions learners often ask</h2><ul><li><strong>Are profits guaranteed?</strong> No. Trading carries risk and capital can be lost.</li><li><strong>Is this personalized financial advice?</strong> No. It is general education and does not assess every person's situation.</li><li><strong>When does access begin?</strong> It depends on the package and the registration terms shown before payment.</li><li><strong>Can I request a refund?</strong> Review the published policy before subscribing.</li></ul><p>For details, compare the <a href="/en/packages/basic">packages</a>, read the <a href="/en/risk-disclosure">risk disclosure</a>, and review the <a href="/en/refund-policy">refund policy</a>.</p></section>`;
+      return academyFaq.map(item =>
+        "<h2>" + escapeHtml(isArabic ? item.qAr : item.qEn) + "</h2><p>" + escapeHtml(isArabic ? item.aAr : item.aEn) + "</p>"
+      ).join("");
     case "careers":
       return isArabic
         ? `<section><h2>العمل مع فريق XFlex</h2><p>تتطلب أدوار الأكاديمية وضوحاً ومسؤولية واهتماماً بجودة تجربة المتعلم. قد تشمل الفرص التعليم، الدعم، المحتوى، التقنية أو العمليات حسب الحاجة المنشورة.</p><h2>طريقة التقديم</h2><p>راجع الوظائف المتاحة وقدّم معلومات دقيقة عبر <a href="/ar/contact">القنوات الرسمية</a>. لا نطلب كلمات المرور أو رموز التحقق ضمن طلب التوظيف.</p></section>`
@@ -286,9 +243,7 @@ function staticRoutePrerenderBody(language: SeoLanguage, routeKey: string) {
     case "refund-policy":
       return policyBody(language, routeKey);
     case "privacy":
-      return isArabic
-        ? `<section><h2>لماذا نطلب قراءة هذه الصفحة؟</h2><p>تشرح هذه الوثيقة القواعد التي تنظم استخدام المنصة والخدمات الرقمية، وما يتعلق بالبيانات أو الدفع أو الوصول بحسب نوع الصفحة. اقرأ النص الكامل قبل إنشاء الحساب أو الاشتراك.</p><p>يمكنك العودة إلى <a href="/ar/faq">الأسئلة الشائعة</a> أو <a href="/ar/contact">التواصل مع الفريق</a> إذا احتجت توضيحاً.</p></section>`
-        : `<section><h2>Why this page matters</h2><p>This document explains the rules for using the platform and digital services, including data, payment, or access topics depending on the page. Read the full text before creating an account or subscribing.</p><p>Return to the <a href="/en/faq">FAQ</a> or <a href="/en/contact">contact the team</a> if you need clarification.</p></section>`;
+      return renderToStaticMarkup(React.createElement(PrivacyNotice, { ar: isArabic }));
     case "vip-bot-plan":
       return isArabic
         ? `<section><h2>نطاق الخطة التقنية</h2><p>تركز الخطة على جمع البيانات، اختبار الفرضيات، الضوابط التشغيلية، المراقبة وإدارة المخاطر قبل أي استخدام آلي. الأتمتة لا تجعل التداول آمناً ولا تضمن الربح.</p><h2>اقرأ قبل القرار</h2><p>راجع <a href="/ar/risk-disclosure">إفصاح المخاطر</a> و<a href="/ar/editorial-policy">السياسة التحريرية</a> لفهم حدود المعلومات المنشورة.</p></section>`
@@ -354,8 +309,7 @@ function routeHtml(
     ${hreflangLinks}
     <link rel="alternate" hreflang="x-default" href="${escapeHtml(`${SITE_ORIGIN}${localizedPathFor(defaultLanguage)}`)}" />
     ${verificationMarkup()}
-    ${schemas.map((schema) => `<script type="application/ld+json">${JSON.stringify(schema).replaceAll("<", "\\u003c")}</script>`).join("\n    ")}
-    ${analyticsMarkup()}
+    ${schemas.map((schema) => `<script type="application/ld+json" data-xflex-seo="json-ld">${JSON.stringify(schema).replaceAll("<", "\\u003c")}</script>`).join("\n    ")}
     <style>
       .seo-prerender{background:white;overflow-wrap:anywhere;max-width:72rem;margin:auto;padding:2rem;font-family:Arial,sans-serif;line-height:1.75;color:#0f172a}
       .seo-prerender nav,.seo-prerender footer{display:flex;flex-wrap:wrap;gap:1rem}
@@ -493,7 +447,7 @@ async function main() {
         canonicalPath,
         title,
         description,
-        [articleSchema(article, language)],
+        articleSchemas(language, articleSchema(article, language)),
         absoluteUrl(article.socialImageUrl || article.thumbnailUrl),
         `<div>${articleBody}</div>${sources}
         <nav aria-label="${language === "ar" ? "للمتابعة" : "Further reading"}">
@@ -508,10 +462,9 @@ async function main() {
     }
   }
 
-  const staticLastmod = generatedAt.slice(0, 10);
   for (const language of languages) {
     const urls = SEO_ROUTES.map((route) =>
-      sitemapUrl(`${SITE_ORIGIN}${localizedPath(route.path, language)}`, route.updatedAt || staticLastmod, route.path),
+      sitemapUrl(`${SITE_ORIGIN}${localizedPath(route.path, language)}`, route.updatedAt, route.path),
     ).join("");
     await fs.writeFile(
       path.join(outputRoot, `sitemap-${language}.xml`),

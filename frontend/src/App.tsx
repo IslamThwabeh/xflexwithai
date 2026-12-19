@@ -1,7 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch, Redirect, useParams } from "wouter";
+import { Route, Switch, Redirect, useParams, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { LanguageProvider, useLanguage } from "./contexts/LanguageContext";
@@ -729,6 +729,21 @@ function Router() {
   );
 }
 
+// A client-side navigation can leave public metadata on account or checkout screens.
+function PrivatePageMetadata() {
+  const [path] = useLocation();
+  useEffect(() => {
+    const localized = path.replace(/^\/(ar|en)(?=\/|$)/, "");
+    if (localized !== path && !/^\/(auth|login|register|signup|checkout|copier\/checkout|packages\/live-package)(?:\/|$)/.test(localized)) return;
+    document.head.querySelectorAll('script[data-xflex-seo="json-ld"], link[rel="alternate"][hreflang], link[rel="canonical"]').forEach(node => node.remove());
+    const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]') || document.createElement("meta");
+    robots.name = "robots";
+    robots.content = "noindex,nofollow,noarchive";
+    if (!robots.isConnected) document.head.appendChild(robots);
+  }, [path]);
+  return null;
+}
+
 function App() {
   return (
     <ErrorBoundary>
@@ -736,6 +751,7 @@ function App() {
         <ThemeProvider defaultTheme="light" switchable>
           <TooltipProvider>
             <Toaster />
+            <PrivatePageMetadata />
             <AnalyticsTracker />
             <SessionGuard />
             <TermsAcceptanceGate>

@@ -27,7 +27,7 @@ normalizeCurrentPathname();
 
 const localeFromPath = window.location.pathname.match(/^\/(ar|en)(?:\/|$)/)?.[1];
 if (localeFromPath === "ar" || localeFromPath === "en") {
-  window.localStorage.setItem("language", localeFromPath);
+  try { window.localStorage.setItem("language", localeFromPath); } catch { /* The URL still determines the language. */ }
 }
 
 const queryClient = new QueryClient();

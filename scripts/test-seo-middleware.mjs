@@ -9,6 +9,11 @@ function contextFor(url, assetHandler, env = {}) {
   };
 }
 
+const frame = await onRequest(contextFor("https://xflexacademy.com/analytics-frame"));
+assert.equal(frame.status, 200);
+assert.match(frame.headers.get("x-robots-tag"), /noindex/);
+assert.equal(frame.headers.get("content-security-policy"), "frame-ancestors 'self'");
+
 const legacy = await onRequest(contextFor("https://xflexacademy.com/about", async () => new Response("unused")));
 assert.equal(legacy.status, 301);
 assert.equal(legacy.headers.get("location"), "https://xflexacademy.com/ar/about");

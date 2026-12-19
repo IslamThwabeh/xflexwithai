@@ -34,7 +34,7 @@
       // Set lang/dir early to prevent browser auto-translate triggering on Arabic content
       (function() {
         try {
-          var lang = localStorage.getItem('language');
+          var lang = location.pathname.match(/^\/(en|ar)(?:\/|$)/)?.[1] || localStorage.getItem('language');
           if (lang === 'en') {
             document.documentElement.lang = 'en';
             document.documentElement.dir = 'ltr';

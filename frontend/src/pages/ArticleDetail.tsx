@@ -6,7 +6,7 @@ import { trpc } from '@/lib/trpc';
 import CinematicPublicLayout from '@/components/public/CinematicPublicLayout';
 import { PUBLIC_CATALOG_STALE_MS } from '@/lib/queryCaching';
 import { useSeoMetadata } from '@/lib/seo';
-import { SITE_ORIGIN } from '@shared/seo';
+import { articleSchemas, DEFAULT_SOCIAL_IMAGE, SITE_ORIGIN } from '@shared/seo';
 import {
   parseArticleContent,
   parseArticleSources,
@@ -62,12 +62,12 @@ export default function ArticleDetail() {
     canonicalPath: localizedArticlePath,
     type: 'article',
     availableLanguages: article ? getArticleAvailableLanguages(article) : undefined,
-    jsonLd: article ? {
+    jsonLd: article ? articleSchemas(articleLanguage, {
       '@context': 'https://schema.org',
       '@type': 'Article',
-      headline: seoTitle,
+      headline: isRtl ? article.titleAr : article.titleEn,
       description: seoDescription,
-      image: article.socialImageUrl || article.thumbnailUrl || `${SITE_ORIGIN}/xflex-logo.png`,
+      image: article.socialImageUrl || article.thumbnailUrl || DEFAULT_SOCIAL_IMAGE,
       datePublished: article.publishedAt,
       dateModified: article.updatedAt || article.publishedAt,
       inLanguage: isRtl ? 'ar' : 'en',
@@ -84,7 +84,7 @@ export default function ArticleDetail() {
         }
         : undefined,
       publisher: { '@id': `${SITE_ORIGIN}/#organization` },
-    } : undefined,
+    }) : undefined,
   });
 
   if (isLoading) {

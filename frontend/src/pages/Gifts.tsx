@@ -83,7 +83,7 @@ export default function Gifts() {
               </div>
               <h1 className="mt-6 flex items-center justify-center gap-3 text-3xl font-extrabold tracking-[-0.03em] md:text-5xl">
                 <Gift className="h-8 w-8 text-[#00C176] md:h-10 md:w-10" />
-                {isRtl ? 'هدايا عملية للمتداول' : 'Practical gifts for traders'}
+                {isRtl ? 'دروس ومقالات وفعاليات مجانية' : 'Free lessons, articles and events'}
               </h1>
               <p className="mt-5 text-base leading-8 text-white/62 md:text-lg">
                 {isRtl

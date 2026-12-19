@@ -1,3 +1,4 @@
+import { CookiePreferences } from "@/components/CookiePreferences";
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import {
@@ -237,6 +238,7 @@ export default function CinematicPublicLayout({
     { href: '/free-content', label: isArabic ? 'المحتوى المجاني' : 'Free Content' },
     { href: '/faq', label: isArabic ? 'الأسئلة الشائعة' : 'FAQ' },
     { href: '/contact', label: isArabic ? 'تواصل معنا' : 'Contact' },
+    { href: '/privacy', label: isArabic ? 'سياسة الخصوصية' : 'Privacy policy' },
     { href: '/terms', label: isArabic ? 'الشروط والأحكام' : 'Terms & Conditions' },
     { href: '/refund-policy', label: isArabic ? 'سياسة الاسترداد' : 'Refund Policy' },
     { href: '/editorial-policy', label: isArabic ? 'السياسة التحريرية' : 'Editorial Policy' },
@@ -439,6 +441,7 @@ export default function CinematicPublicLayout({
           </div>
 
           <div className="mt-10 flex flex-col gap-2 border-t border-white/05 pt-6 text-xs text-white/70 sm:flex-row sm:items-center sm:justify-between">
+            <CookiePreferences language={isArabic ? "ar" : "en"} />
             <p>© {new Date().getFullYear()} {APP_TITLE}. {isArabic ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}</p>
             <p>{isArabic ? 'تعليم واضح. تحليل منضبط. دعم مستمر.' : 'Clear education. Disciplined analysis. Ongoing support.'}</p>
           </div>

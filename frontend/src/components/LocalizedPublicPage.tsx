@@ -12,12 +12,12 @@ export default function LocalizedPublicPage({
   seoKey: SeoRouteKey;
   children: ReactNode;
 }) {
-  const { setLanguage } = useLanguage();
+  const { language: currentLanguage, setLanguage } = useLanguage();
   useSeoMetadata(seoKey, language, { jsonLd: buildPageStructuredData(seoKey, language) });
 
   useEffect(() => {
-    if (window.localStorage.getItem("language") !== language) setLanguage(language);
-  }, [language, setLanguage]);
+    if (currentLanguage !== language) setLanguage(language);
+  }, [currentLanguage, language, setLanguage]);
 
   return <>{children}</>;
 }

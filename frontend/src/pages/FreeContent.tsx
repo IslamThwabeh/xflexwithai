@@ -1,5 +1,5 @@
 import { localizePublicHref } from '@/lib/publicLocaleHref';
-import { Link, useLocation } from 'wouter';
+import { Link, useSearch } from 'wouter';
 import { Badge } from '@/components/ui/badge';
 import { Lock, Play, Sparkles, ArrowUpRight } from 'lucide-react';
 import ArticlePreviewCard from '@/components/ArticlePreviewCard';
@@ -22,8 +22,8 @@ export default function FreeContent() {
   const { data: freeLibrary, isLoading: freeLibraryLoading } = trpc.freeLibrary.list.useQuery(undefined, {
     staleTime: PUBLIC_CATALOG_STALE_MS,
   });
-  const [location] = useLocation();
-  const selectedVideoSlug = new URLSearchParams(location.split('?')[1] ?? '').get('video');
+  const search = useSearch();
+  const selectedVideoSlug = new URLSearchParams(search).get('video');
   const featuredArticles = articles
     ?.filter((article) => isArticleAvailableInLanguage(article, isRtl ? 'ar' : 'en'))
     .slice(0, 3) ?? [];

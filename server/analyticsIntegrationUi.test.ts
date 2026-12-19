@@ -12,7 +12,8 @@ describe("organic acquisition analytics integrations", () => {
   it("tracks successful outcomes instead of treating every click as a conversion", () => {
     expect(contact).toContain("trackGenerateLead(language)");
     expect(registration).toContain("trackSignUp(language, !!referralCode)");
-    expect(auth).toContain("trackRegistrationStart(language)");
+    expect(auth).not.toContain("trackRegistrationStart(language)");
+    expect(registration).toContain("trackRegistrationStart(language)");
     expect(packageDetails).toContain("trackPackageView({");
     expect(checkout).toContain("trackBeginCheckout({");
     expect(checkout).toContain("trackOrderRequest({");

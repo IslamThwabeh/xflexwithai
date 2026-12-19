@@ -97,6 +97,15 @@ export async function onRequest(context) {
     return context.next();
   }
 
+  // Pages normalizes /analytics-frame.html to this extensionless URL.
+  if (url.pathname === "/analytics-frame") {
+    const response = await context.next();
+    const headers = new Headers(response.headers);
+    headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    headers.set("Content-Security-Policy", "frame-ancestors 'self'");
+    return new Response(response.body, { status: response.status, headers });
+  }
+
   // Pages canonicalizes .html URLs to these extensionless static-asset paths.
   // Let only known immutable archives reach Assets; unrelated paths stay 404.
   if (/^\/legal\/(?:terms|refund)-v(?:1|2|3|4)$/.test(url.pathname)) {

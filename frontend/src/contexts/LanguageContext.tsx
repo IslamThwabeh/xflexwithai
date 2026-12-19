@@ -2281,14 +2281,16 @@ const translations = {
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(() => {
-    // Get language from localStorage or default to Arabic
-    const saved = localStorage.getItem('language');
+    const locale = typeof window !== 'undefined' && window.location.pathname.match(/^\/(ar|en)(?:\/|$)/)?.[1];
+    if (locale === 'ar' || locale === 'en') return locale;
+    let saved;
+    try { saved = localStorage.getItem('language'); } catch { return 'ar'; }
     return (saved === 'ar' || saved === 'en') ? saved : 'ar';
   });
 
   useEffect(() => {
     // Save language preference
-    localStorage.setItem('language', language);
+    try { localStorage.setItem('language', language); } catch { /* Use in-memory language. */ }
     
     // Update document direction and lang attribute
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';

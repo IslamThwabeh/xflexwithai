@@ -14,7 +14,6 @@ import { ArrowLeft, KeyRound, Loader2, Mail, ShieldCheck, Sparkles, TrendingUp }
 import { getStaffLandingPage } from "@shared/const";
 import { markFreshLoginActivity } from "@/hooks/useIdleTimeout";
 import CinematicPublicLayout from "@/components/public/CinematicPublicLayout";
-import { trackRegistrationStart } from "@/lib/analytics";
 
 function shouldOpenRegisterByDefault() {
   if (typeof window === "undefined") return false;
@@ -37,7 +36,6 @@ export default function Auth() {
   const { isAuthenticated, loading, logout } = useAuth();
   const [location, setLocation] = useLocation();
   const lastAutoSubmittedCode = useRef("");
-  const registrationStartTracked = useRef(false);
   const [clearingAdmin, setClearingAdmin] = useState(false);
 
   const nextPath = useMemo(() => {
@@ -71,12 +69,6 @@ export default function Auth() {
     window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}${window.location.hash}`);
     setShowLogin(!showLogin);
   };
-
-  useEffect(() => {
-    if (showLogin || registrationStartTracked.current) return;
-    registrationStartTracked.current = true;
-    trackRegistrationStart(language);
-  }, [language, showLogin]);
 
   const prefillEmail = useMemo(() => {
     if (typeof window === "undefined") return "";
@@ -327,7 +319,7 @@ export default function Auth() {
                         {loginMethod === "recovery" ? <PasswordRecoveryForm supportRecovery={supportRecovery} initialEmail={otpEmail} onBack={() => { setSupportRecovery(null); setLoginMethod("password"); }} /> : loginMethod === "code" ? (
                           <form onSubmit={handleOtpFormSubmit}>
                             <h2 className="mb-1 text-xl font-semibold text-[var(--color-xf-dark)]">{t("auth.page.code.title")}</h2>
-                            <p className="mb-5 text-sm text-[var(--color-xf-dark)]/40">{t("auth.page.code.description")}</p>
+                            <p className="mb-5 text-sm text-[var(--color-xf-dark)]/70">{t("auth.page.code.description")}</p>
 
                             {otpError ? (
                               <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{otpError}</div>
@@ -446,7 +438,7 @@ export default function Auth() {
                     <button
                       type="button"
                       onClick={toggleAuthMode}
-                      className="text-sm text-[var(--color-xf-dark)]/40 transition-colors hover:text-[var(--color-xf-dark)]/70"
+                      className="text-sm text-[var(--color-xf-dark)]/70 transition-colors hover:text-[var(--color-xf-dark)]/70"
                     >
                       {showLogin ? (
                         <>
@@ -461,7 +453,7 @@ export default function Auth() {
                   </div>
 
                   <div className="mt-4 text-center">
-                    <Link href={localizePublicHref("/", language)} className="inline-flex items-center gap-1.5 text-sm text-[var(--color-xf-dark)]/30 transition-colors hover:text-[var(--color-xf-dark)]/60">
+                    <Link href={localizePublicHref("/", language)} className="inline-flex items-center gap-1.5 text-sm text-[var(--color-xf-dark)]/70 transition-colors hover:text-[var(--color-xf-dark)]/60">
                       <ArrowLeft className={`h-4 w-4 ${isRtl ? "rotate-180" : ""}`} />
                       {t("auth.page.backToHome")}
                     </Link>

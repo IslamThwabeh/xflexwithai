@@ -15,7 +15,7 @@ import { CURRENT_TERMS_VERSION, CURRENT_LEGAL_LINKS } from '@/lib/legalVersions'
 import { formatIlsAmount, getPackageDisplayPricing } from '@/lib/packagePricing';
 import { trpc } from '@/lib/trpc';
 import { toast } from 'sonner';
-import { trackBeginCheckout, trackOrderRequest } from '@/lib/analytics';
+import { useAnalyticsConsent, trackBeginCheckout, trackOrderRequest } from '@/lib/analytics';
 import { isLikelyValidEmail, normalizeEmailAddress } from '@shared/emailValidation';
 import { getCheckoutInvoiceAmounts } from '@shared/checkoutPricing';
 import { getOrderDisplayAmountsIls, getOrderDisplayTotalIls, getOrderInvoiceContextIls } from '@shared/orderPricing';
@@ -41,7 +41,7 @@ function CheckoutAccountGate({
       <div className="bg-[#050505] py-10 md:py-14" dir={isRtl ? "rtl" : "ltr"}>
         <div className="bg-[var(--color-xf-cream)] py-10 text-slate-900 md:py-14">
           <div className="mx-auto max-w-2xl px-4">
-            <Link href={`/packages/${packageSlug}`}>
+            <Link href={`/${isRtl ? 'ar' : 'en'}/packages/${packageSlug}`}>
               <Button
                 variant="ghost"
                 size="sm"
@@ -175,6 +175,7 @@ export default function Checkout() {
   const [giftMessage, setGiftMessage] = useState('');
   const [notes, setNotes] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const analyticsAllowed = useAnalyticsConsent();
   const trackedCheckout = useRef("");
 
   // Coupon state
@@ -217,8 +218,9 @@ export default function Checkout() {
   });
 
   useEffect(() => {
-    if (!pkg?.slug) return;
-    if (pkg.packageType === 'live' && !liveQuote) return;
+    if (!analyticsAllowed || !pkg?.slug || !window.location.pathname.endsWith("/" + pkg.slug)) return;
+    if (!isAuthenticated || authLoading) return;
+    if (pkg.packageType === 'live' && (!liveQuote || liveQuote.alreadyOwned || !liveState?.purchasable)) return;
     const trackingKey = `${language}:${pkg.slug}:${pkg.packageType === 'live' ? liveQuote?.price : pkg.price}`;
     if (trackedCheckout.current === trackingKey) return;
     const pricing = getPackageDisplayPricing(pkg.slug, pkg.price, pkg.renewalPrice, pkg.currency);
@@ -229,7 +231,7 @@ export default function Checkout() {
       language,
     });
     trackedCheckout.current = trackingKey;
-  }, [isRtl, language, liveQuote, pkg]);
+  }, [analyticsAllowed, isAuthenticated, authLoading, isRtl, language, liveQuote, liveState, pkg]);
 
   if (isLoading || authLoading || (params.slug === 'live-package' && isAuthenticated && liveQuoteLoading)) {
     return (
@@ -356,7 +358,7 @@ export default function Checkout() {
           <div className="mb-8 rounded-[28px] border border-slate-200 bg-white px-6 py-6 shadow-[0_16px_40px_rgba(15,23,42,0.05)] md:px-8 md:py-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <Link href={`/packages/${pkg.slug}`}>
+                <Link href={`/${isRtl ? 'ar' : 'en'}/packages/${pkg.slug}`}>
                   <Button variant="ghost" size="sm" className="mb-4 px-0 text-gray-500 hover:bg-transparent hover:text-emerald-700">
                     <ArrowLeft className={`w-4 h-4 ${isRtl ? 'ms-2 rotate-180' : 'me-2'}`} />
                     {isRtl ? 'العودة إلى تفاصيل الباقة' : 'Back to Package Details'}

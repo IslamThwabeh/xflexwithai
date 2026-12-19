@@ -1,3 +1,5 @@
+import { academyFaq } from "./academyFaq";
+
 export const SITE_ORIGIN = "https://xflexacademy.com";
 export const SITE_NAME = "XFlex Trading Academy";
 export const DEFAULT_SOCIAL_IMAGE = `${SITE_ORIGIN}/xflex-logo-2026-transparent.png`;
@@ -88,17 +90,18 @@ export type SeoRouteDefinition = {
 export const SEO_ROUTES: SeoRouteDefinition[] = [
   {
     key: "home",
+    updatedAt: "2026-12-19",
     path: "",
     type: "home",
     ar: {
-      title: "اكاديمية تداول XFlex | تعليم تداول عربي منظم ودعم عملي",
+      title: "اكاديمية تداول XFlex | دورات تداول بالعربية في فلسطين",
       description: "اكاديمية تداول عربية لتعلّم التداول خطوة بخطوة، مع أساسيات السوق والتحليل الفني وإدارة رأس المال والدعم العملي وأدوات LexAI.",
       heading: "اكاديمية تداول عربية تبني قرارك لا اعتمادك",
       summary: "مسار عربي عملي لتعلّم أساسيات التداول والتحليل الفني وإدارة رأس المال والانضباط النفسي، مع دعم وأدوات تساعدك أثناء التعلّم.",
     },
     en: {
-      title: "XFlex Trading Academy | Structured Trading Education",
-      description: "Learn trading step by step through market foundations, technical analysis, risk management, practical support, and responsible LexAI tools.",
+      title: "XFlex Trading Academy | Learn Trading in Arabic",
+      description: "Explore Arabic trading courses from XFlex Academy in Palestine. Try free lessons on chart reading and risk management, then compare learning packages.",
       heading: "Structured trading education built around better decisions",
       summary: "A practical learning path covering trading foundations, technical analysis, capital protection, psychology, and supported practice.",
     },
@@ -156,6 +159,7 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
   },
   {
     key: "free-content",
+    updatedAt: "2026-12-19",
     path: "/free-content",
     type: "collection",
     ar: {
@@ -173,6 +177,7 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
   },
   {
     key: "gifts",
+    updatedAt: "2026-12-19",
     path: "/gifts",
     type: "collection",
     ar: {
@@ -182,14 +187,15 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
       summary: "موارد مختارة تساعدك على تنظيم التعلّم والممارسة وإدارة المخاطر.",
     },
     en: {
-      title: "Free Trading Resources and Gifts | XFlex",
-      description: "Discover free XFlex trading resources, starter videos, articles, and learning gifts that support organized practice and risk awareness.",
+      title: "Free Trading Lessons, Articles and Events | XFlex Academy",
+      description: "Find a starting point for learning to trade in Arabic. Browse XFlex videos, read risk management articles and check upcoming academy events.",
       heading: "Free educational resources for traders",
       summary: "Selected resources designed to support structured learning, practice, and risk awareness.",
     },
   },
   {
     key: "contact",
+    updatedAt: "2026-12-19",
     path: "/contact",
     type: "contact",
     ar: {
@@ -199,14 +205,15 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
       summary: "نجيب عن أسئلة الباقات والتسجيل والوصول والدعم من خلال القنوات الرسمية للأكاديمية.",
     },
     en: {
-      title: "Contact XFlex Trading Academy",
-      description: "Contact XFlex about packages, registration, account access, learning support, or appointments through the academy's official channels.",
+      title: "Contact XFlex Academy | Course and Registration Enquiries",
+      description: "Ask XFlex Academy about course packages and registration by WhatsApp, email or the contact form. Office visits in Ramallah are by appointment.",
       heading: "Contact the XFlex team",
       summary: "Reach our official team for package, registration, access, and support questions.",
     },
   },
   {
     key: "faq",
+    updatedAt: "2026-12-19",
     path: "/faq",
     type: "faq",
     ar: {
@@ -258,6 +265,7 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
   },
   {
     key: "privacy",
+    updatedAt: "2026-12-19",
     path: "/privacy",
     type: "legal",
     ar: {
@@ -292,6 +300,7 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
   },
   {
     key: "package-basic",
+    updatedAt: "2026-12-19",
     path: "/packages/basic",
     type: "course",
     ar: {
@@ -301,7 +310,7 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
       summary: "مسار تأسيسي منظم يركز على فهم السوق والتحليل وإدارة المخاطر وبناء خطة تداول.",
     },
     en: {
-      title: "Basic Trading Education Package | XFlex",
+      title: "Trading Course for Beginners in Arabic | XFlex Basic",
       description: "Start the XFlex foundational path for trading basics, technical analysis, capital management, and building a practical trading plan.",
       heading: "Basic trading education package",
       summary: "A structured foundation covering markets, analysis, risk management, and trading-plan development.",
@@ -309,6 +318,7 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
   },
   {
     key: "package-comprehensive",
+    updatedAt: "2026-12-19",
     path: "/packages/comprehensive",
     type: "course",
     ar: {
@@ -318,7 +328,7 @@ export const SEO_ROUTES: SeoRouteDefinition[] = [
       summary: "برنامج متكامل يجمع المسار التعليمي مع أدوات مساعدة ومتابعة عملية وفق شروط الباقة.",
     },
     en: {
-      title: "Comprehensive Trading Education and LexAI Package | XFlex",
+      title: "Trading Courses with LexAI and Support | XFlex Comprehensive",
       description: "Explore the comprehensive XFlex path with structured education, practical support, LexAI tools, and clearly defined access conditions.",
       heading: "Comprehensive trading education package",
       summary: "An integrated program combining the learning path with practical support and eligible tools.",
@@ -485,9 +495,9 @@ export function buildPageStructuredData(key: SeoRouteKey, language: SeoLanguage)
       name: copy.heading,
       description: copy.description,
       url,
-      inLanguage: language,
+      inLanguage: "ar",
       provider: { "@id": `${SITE_ORIGIN}/#organization` },
-      educationalLevel: language === "ar" ? "مبتدئ إلى متقدم" : "Beginner to advanced",
+      educationalLevel: key === "package-basic" ? (language === "ar" ? "مبتدئ" : "Beginner") : undefined,
       teaches: language === "ar"
         ? ["أساسيات التداول", "إدارة المخاطر", "التحليل الفني", "خطة التداول"]
         : ["Trading fundamentals", "Risk management", "Technical analysis", "Trading plan"],
@@ -498,31 +508,11 @@ export function buildPageStructuredData(key: SeoRouteKey, language: SeoLanguage)
     schemas.push({
       "@context": "https://schema.org",
       "@type": "FAQPage",
-      mainEntity: language === "ar"
-        ? [
-            {
-              "@type": "Question",
-              name: "هل تضمن أكاديمية XFlex الأرباح؟",
-              acceptedAnswer: { "@type": "Answer", text: "لا. التداول عالي المخاطر ولا يمكن ضمان الأرباح أو منع الخسارة." },
-            },
-            {
-              "@type": "Question",
-              name: "هل المحتوى نصيحة مالية شخصية؟",
-              acceptedAnswer: { "@type": "Answer", text: "لا. المحتوى تعليمي عام ولا يراعي الوضع المالي الفردي لكل مستخدم." },
-            },
-          ]
-        : [
-            {
-              "@type": "Question",
-              name: "Does XFlex guarantee trading profits?",
-              acceptedAnswer: { "@type": "Answer", text: "No. Trading is high risk and profits or protection from loss cannot be guaranteed." },
-            },
-            {
-              "@type": "Question",
-              name: "Is the content personalized financial advice?",
-              acceptedAnswer: { "@type": "Answer", text: "No. The content is general education and does not account for each user's financial circumstances." },
-            },
-          ],
+      mainEntity: academyFaq.map(item => ({
+        "@type": "Question",
+        name: language === "ar" ? item.qAr : item.qEn,
+        acceptedAnswer: { "@type": "Answer", text: language === "ar" ? item.aAr : item.aEn },
+      })),
     });
   }
 
@@ -548,4 +538,21 @@ export function buildPageStructuredData(key: SeoRouteKey, language: SeoLanguage)
   }
 
   return schemas;
+}
+
+export function articleSchemas(language: SeoLanguage, article: Record<string, unknown>) {
+  const home = SITE_ORIGIN + "/" + language;
+  return [
+    buildPageStructuredData("articles", language)[0],
+    article,
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: language === "ar" ? "الرئيسية" : "Home", item: home },
+        { "@type": "ListItem", position: 2, name: language === "ar" ? "المقالات" : "Articles", item: home + "/articles" },
+        { "@type": "ListItem", position: 3, name: article.headline, item: article.mainEntityOfPage },
+      ],
+    },
+  ];
 }

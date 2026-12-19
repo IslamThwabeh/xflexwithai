@@ -5662,13 +5662,13 @@ export const appRouter = router({
   // Contact Support (public, sends email to admin)
   contactSupport: publicProcedure
     .input(z.object({
-      email: z.string().email(),
-      message: z.string().min(5).max(2000),
+      email: z.string().trim().max(254).email(),
+      message: z.string().trim().min(5).max(2000),
     }))
     .mutation(async ({ input, ctx }) => {
       const adminEmail = ENV.emailFrom || 'support@xflexacademy.com';
       try {
-        await sendEmail({
+        const delivery = await sendEmail({
           to: adminEmail,
           subject: `[XFlex Support] New message from ${input.email}`,
           text: `New support message from: ${input.email}\n\n${input.message}\n\n---\nReply directly to ${input.email}`,
@@ -5678,9 +5678,10 @@ export const appRouter = router({
             metadata: { fromEmail: input.email },
           },
         });
-      } catch (e) {
-        logger.error('[CONTACT] Failed to send contact form email', { email: input.email, error: e });
-        // Still return success — the message intent is captured in logs
+        if (delivery.skipped || !delivery.provider) throw new Error('No provider accepted contact request');
+      } catch {
+        logger.error('[CONTACT] Contact request delivery was not confirmed');
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Contact request delivery was not confirmed' });
       }
       return { success: true };
     }),

@@ -1,3 +1,4 @@
+import { CookiePreferences } from "@/components/CookiePreferences";
 import { ComprehensiveOffer, OfferCountdownProvider, countdownUnits, useOfferClock, useOfferSeconds } from '@/components/ComprehensiveOffer';
 /**
  * Production homepage with the cinematic XFlex landing experience.
@@ -932,7 +933,7 @@ function HeroSection({ onScrollTo, showCompanyIntro }: { onScrollTo: (id: string
             </div>
 
             <h1 className="cin-hero-2 mt-6 text-5xl font-extrabold leading-[1.08] tracking-[-0.03em] text-white md:text-6xl lg:text-[4.25rem]">
-              {isArabic ? (<>اكاديمية تداول<br /><span className="text-[#00C176]" style={{ textShadow: '0 0 40px rgba(0,193,118,0.45)' }}>تبني قرارك.</span></>) : (<>Trade with<br /><span className="text-[#00C176]" style={{ textShadow: '0 0 40px rgba(0,193,118,0.45)' }}>Confidence.</span></>)}
+              {isArabic ? (<>اكاديمية تداول<br /><span className="text-[#00C176]" style={{ textShadow: '0 0 40px rgba(0,193,118,0.45)' }}>تبني قرارك.</span></>) : (<>Learn trading<br /><span className="text-[#00C176]" style={{ textShadow: '0 0 40px rgba(0,193,118,0.45)' }}>in Arabic.</span></>)}
             </h1>
 
             <p className="cin-hero-3 mt-6 max-w-xl text-base leading-8 text-white/90 md:text-lg">
@@ -943,7 +944,7 @@ function HeroSection({ onScrollTo, showCompanyIntro }: { onScrollTo: (id: string
 
             <div className="cin-hero-4 mt-9 flex flex-wrap gap-4">
               <button type="button" onClick={() => onScrollTo('packages')} className="cin-btn-green inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-base font-semibold text-white">
-                {isArabic ? 'ابدأ رحلتك' : 'Start your journey'}<ArrowUpRight className="h-5 w-5" />
+                {isArabic ? 'قارن الباقات' : 'Compare packages'}<ArrowUpRight className="h-5 w-5" />
               </button>
               <button type="button" onClick={() => onScrollTo('story')} className="cin-btn-ghost inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-base font-semibold text-white">
                 {isArabic ? 'اكتشف المسار' : 'Explore the path'}
@@ -1134,6 +1135,33 @@ function StickyStorySection() {
   );
 }
 
+// The browser may preload several screens of large mobile illustrations on a slow connection.
+// Reserve the card height and fetch the image just before it enters the viewport.
+function MobileStoryImage({ src }: { src: string }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!frame.current) return;
+    if (!("IntersectionObserver" in window)) {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "480px 0px" });
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={frame} className="mb-5 h-48 overflow-hidden rounded-2xl lg:hidden">
+      {visible && <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />}
+    </div>
+  );
+}
+
 type StickyStoryCard = { icon: typeof Target; title: string; body: string };
 
 function StickyStoryChapter({
@@ -1207,9 +1235,7 @@ function StickyStoryChapter({
               data-story-idx={i}
               className={`cin-story-card rounded-3xl border border-white/08 bg-white/[0.025] p-6 md:p-8 ${activeIdx === i ? 'cin-story-active' : ''}`}
             >
-              <div className="mb-5 overflow-hidden rounded-2xl lg:hidden">
-                <img src={images[i]} alt="" loading="lazy" decoding="async" className="h-48 w-full object-cover" />
-              </div>
+              <MobileStoryImage src={images[i]} />
               <div className="flex items-start gap-4">
                 <div
                   className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-colors duration-300 ${activeIdx === i ? 'bg-[#00C176]/22' : 'bg-white/05'}`}
@@ -2333,6 +2359,7 @@ function CinematicFooter() {
                 { label: isArabic ? 'الأحداث'     : 'Events',        href: '/events'       },
               ] },
               { heading: isArabic ? 'الدعم' : 'Support', links: [
+                { label: isArabic ? 'سياسة الخصوصية' : 'Privacy policy', href: '/privacy' },
                 { label: isArabic ? 'تواصل معنا'      : 'Contact', href: '/contact' },
                 { label: isArabic ? 'الأسئلة الشائعة' : 'FAQ',     href: '/faq'     },
                 { label: isArabic ? 'تسجيل الدخول'    : 'Login',   href: '/login'   },
@@ -2366,7 +2393,8 @@ function CinematicFooter() {
         </div>
 
         <div className="mt-10 flex flex-col gap-2 border-t border-white/05 pt-6 text-xs text-white/65 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} {APP_TITLE}. {isArabic ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}</p>
+          <CookiePreferences language={isArabic ? "ar" : "en"} />
+            <p>© {new Date().getFullYear()} {APP_TITLE}. {isArabic ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}</p>
           <p>{isArabic ? 'جميع الأسعار بالشيكل وتشمل ضريبة القيمة المضافة 16٪.' : 'All prices in ILS and include 16% VAT.'}</p>
         </div>
       </div>

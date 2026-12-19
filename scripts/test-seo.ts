@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { CURRENT_TERMS_VERSION } from "../shared/legal";
 import { CURATED_ARTICLES } from "../shared/curatedArticles";
-import { DEFAULT_GA_MEASUREMENT_ID, INDEXNOW_KEY, SEO_ROUTES, localizedPath, type SeoLanguage } from "../shared/seo";
+import { INDEXNOW_KEY, SEO_ROUTES, localizedPath, type SeoLanguage } from "../shared/seo";
 
 const outputRoot = path.resolve(process.cwd(), "dist/public");
 const languages: SeoLanguage[] = ["ar", "en"];
@@ -25,6 +25,8 @@ for (const route of SEO_ROUTES) {
   for (const language of languages) {
     const publicPath = localizedPath(route.path, language);
     const html = await readPublicPath(publicPath);
+    assert(!/googletagmanager\.com|gtag\(/.test(html), "No tag before consent on " + publicPath);
+    assert(html.includes('data-xflex-seo="json-ld"'), "SPA must replace prerendered schemas");
     const title = html.match(/<title>(.*?)<\/title>/i)?.[1];
     const description = html.match(/<meta name="description" content="(.*?)"/i)?.[1];
     assert(title, `${publicPath} must have a title`);
@@ -62,7 +64,7 @@ for (const route of SEO_ROUTES) {
     assert(html.includes('hreflang="en"'), `${publicPath} missing English hreflang`);
     assert(html.includes('hreflang="x-default"'), `${publicPath} missing x-default hreflang`);
     assert(html.includes('application/ld+json'), `${publicPath} missing structured data`);
-    for (const match of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    for (const match of html.matchAll(/<script type="application\/ld\+json" data-xflex-seo="json-ld">([\s\S]*?)<\/script>/g)) {
       JSON.parse(match[1]);
     }
   }
@@ -75,29 +77,7 @@ for (const language of languages) {
     assert(home.includes(`href="${href}"`), `/${language} crawlable shell must link to ${href}`);
   }
 }
-const arabicHome = await readPublicPath("/ar");
-assert(
-  arabicHome.includes(`googletagmanager.com/gtag/js?id=${DEFAULT_GA_MEASUREMENT_ID}`),
-  "Arabic home must include the configured GA4 loader",
-);
-assert(
-  arabicHome.includes(`gtag('config', '${DEFAULT_GA_MEASUREMENT_ID}'`),
-  "Arabic home must initialize the configured GA4 property",
-);
-assert(
-  arabicHome.includes("send_page_view: false"),
-  "Public pages must disable the automatic GA4 page view before manual SPA tracking",
-);
-assert(
-  arabicHome.includes("allow_google_signals: false")
-    && arabicHome.includes("allow_ad_personalization_signals: false"),
-  "Public pages must keep advertising signals disabled",
-);
-assert(
-  arabicHome.includes("page_location: window.location.origin + window.location.pathname")
-    && arabicHome.includes("return referrer.origin + referrer.pathname"),
-  "The initial GA4 configuration must not expose query parameters",
-);
+assert(!shell.includes("googletagmanager.com"), "No early tag on private shells");
 
 for (const article of CURATED_ARTICLES) {
   for (const language of languages) {
@@ -105,12 +85,23 @@ for (const article of CURATED_ARTICLES) {
     const html = await readPublicPath(publicPath);
     assert.equal(countMatches(html, /<h1\b/gi), 1, `${publicPath} must contain exactly one h1`);
     assert(html.includes('"@type":"Article"'), `${publicPath} must contain Article schema`);
+    assert(!html.includes("googletagmanager.com"), "No analytics before consent on articles");
+    assert(html.includes('"@type":"BreadcrumbList"') && html.includes('"@type":"EducationalOrganization"'));
     assert(html.includes(article.slug), `${publicPath} must reference its slug`);
   }
 }
 
 const sitemap = await fs.readFile(path.join(outputRoot, "sitemap.xml"), "utf8");
 assert(sitemap.includes("sitemap-ar.xml") && sitemap.includes("sitemap-en.xml") && sitemap.includes("sitemap-articles.xml"));
+for (const language of languages) {
+  const xml = await fs.readFile(path.join(outputRoot, "sitemap-" + language + ".xml"), "utf8");
+  for (const route of SEO_ROUTES) {
+    const loc = "https://xflexacademy.com" + localizedPath(route.path, language);
+    const entry = xml.split("<url>").find(part => part.startsWith("<loc>" + loc + "</loc>"));
+    assert(entry, loc + " missing sitemap entry");
+    assert.equal(entry.match(/<lastmod>(.*?)<\/lastmod>/)?.[1], route.updatedAt);
+  }
+}
 const articleSitemap = await fs.readFile(path.join(outputRoot, "sitemap-articles.xml"), "utf8");
 for (const article of CURATED_ARTICLES) assert(articleSitemap.includes(article.slug));
 

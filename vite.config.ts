@@ -7,7 +7,8 @@ import { defineConfig } from "vite";
 import { getDevServerHost } from "./shared/devServerHost";
 
 
-const plugins = [react(), tailwindcss(), jsxLocPlugin()];
+// Source locations help developers inspect components but add file paths to every production page.
+const plugins = [react(), tailwindcss(), { ...jsxLocPlugin(), apply: "serve" as const }];
 
 export default defineConfig({
   plugins,

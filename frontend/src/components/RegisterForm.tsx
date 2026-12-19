@@ -1,16 +1,17 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Loader2 } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { isLikelyValidEmail, normalizeEmailAddress } from "@shared/emailValidation";
-import { trackSignUp } from "@/lib/analytics";
+import { trackRegistrationStart, trackSignUp } from "@/lib/analytics";
 import CustomerCountrySelect from './CustomerCountrySelect';
 import { isValidCustomerCity } from '@shared/customerLocation';
 
-const inputClass = "w-full px-4 py-3 rounded-xl bg-black/[0.03] border border-black/[0.08] text-[var(--color-xf-dark)] placeholder:text-black/25 focus:outline-none focus:ring-2 focus:ring-[var(--color-xf-primary)]/40 focus:border-[var(--color-xf-primary)]/40 transition-all";
+const inputClass = "w-full px-4 py-3 rounded-xl bg-black/[0.03] border border-black/[0.08] text-[var(--color-xf-dark)] placeholder:text-black/55 focus:outline-none focus:ring-2 focus:ring-[var(--color-xf-primary)]/40 focus:border-[var(--color-xf-primary)]/40 transition-all";
 
 export function RegisterForm({ onSuccess, referralCode }: { onSuccess?: () => void; referralCode?: string | null }) {
   const { t, language } = useLanguage();
+  const started = useRef(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -69,10 +70,12 @@ export function RegisterForm({ onSuccess, referralCode }: { onSuccess?: () => vo
   return (
     <div>
       <h2 className="text-xl font-semibold text-[var(--color-xf-dark)] mb-1">{t('auth.register.title')}</h2>
-      <p className="text-[var(--color-xf-dark)]/40 text-sm mb-5">{t('auth.register.description')}</p>
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <p className="text-[var(--color-xf-dark)]/70 text-sm mb-5">{t('auth.register.description')}</p>
+      <form onChangeCapture={() => {
+        if (!started.current) started.current = trackRegistrationStart(language);
+      }} onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">{error}</div>
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-700 text-sm">{error}</div>
         )}
 
         <div>
@@ -103,8 +106,8 @@ export function RegisterForm({ onSuccess, referralCode }: { onSuccess?: () => vo
 
         <div>
           <label htmlFor="regPassword" className="block text-sm font-medium text-[var(--color-xf-dark)]/60 mb-1.5">{t('auth.register.password')}</label>
-          <input id="regPassword" name="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.register.passwordPlaceholder')} required className={inputClass} />
-          <p className="text-xs text-[var(--color-xf-dark)]/30 mt-1">{t('auth.register.passwordHint')}</p>
+          <input id="regPassword" minLength={8} aria-describedby="password-hint" name="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.register.passwordPlaceholder')} required className={inputClass} />
+          <p id="password-hint" className="text-xs text-[var(--color-xf-dark)]/70 mt-1">{t('auth.register.passwordHint')}</p>
         </div>
 
         <div>
@@ -114,7 +117,7 @@ export function RegisterForm({ onSuccess, referralCode }: { onSuccess?: () => vo
 
         <button
           type="submit"
-          className="w-full py-3 rounded-xl bg-[var(--color-xf-primary)] text-white font-semibold hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-emerald-500/20"
+          className="w-full py-3 rounded-xl bg-[var(--color-xf-primary)] text-black font-semibold hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-emerald-500/20"
           disabled={registerMutation.isPending}
         >
           {registerMutation.isPending ? (

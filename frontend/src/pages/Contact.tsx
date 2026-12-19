@@ -23,17 +23,22 @@ export default function Contact() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !message.trim()) return;
+    if (sending) return;
+    if (message.trim().length < 5) {
+      setError(isRtl ? 'اكتب خمسة أحرف على الأقل في رسالتك.' : 'Please enter at least five characters.');
+      return;
+    }
     setSending(true);
     setError('');
     try {
-      await contactMutation.mutateAsync({ email: email.trim(), message: message.trim() });
+      const result = await contactMutation.mutateAsync({ email: email.trim(), message: message.trim() });
+      if (!result.success) throw new Error('Unconfirmed');
       trackGenerateLead(language);
       setSent(true);
       setEmail('');
       setMessage('');
-    } catch (err: any) {
-      setError(err.message || 'Failed to send');
+    } catch {
+      setError(isRtl ? 'تعذّر تأكيد الإرسال. حاول مجدداً أو تواصل معنا عبر واتساب.' : 'We could not confirm delivery. Please retry or contact us on WhatsApp.');
     } finally {
       setSending(false);
     }
@@ -54,7 +59,7 @@ export default function Contact() {
                 {isRtl ? 'تواصل معنا' : 'Contact'}
               </div>
               <h1 className="mt-6 text-3xl font-extrabold tracking-[-0.03em] md:text-5xl">
-                {isRtl ? 'اسأل مباشرة بدل أن تبقى محتارًا' : 'Ask directly instead of staying uncertain'}
+                {isRtl ? 'تواصل مع أكاديمية XFlex' : 'Contact XFlex Academy'}
               </h1>
               <p className="mx-auto mt-5 max-w-2xl text-base leading-8 text-white/62 md:text-lg">
                 {isRtl
@@ -77,7 +82,7 @@ export default function Contact() {
                 <p className="mt-2 text-sm leading-6 text-white/58">
                   {isRtl ? 'للاستفسارات عن الباقات قبل الاشتراك.' : 'For package enquiries before subscribing.'}
                 </p>
-                <p className="mt-4 text-sm font-semibold text-[#00C176]">+972 59 759 6030</p>
+                <p className="mt-4 text-sm font-semibold text-[#00C176]" dir="ltr">+972 59 759 6030</p>
               </a>
 
               <a
@@ -149,7 +154,7 @@ export default function Contact() {
 
               <div className="rounded-[2rem] border border-white/10 bg-white/[0.04] p-6 text-white backdrop-blur-sm md:p-8">
                 {sent ? (
-                  <div className="flex flex-col items-center gap-4 py-10 text-center">
+                  <div role="status" className="flex flex-col items-center gap-4 py-10 text-center">
                     <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#00C176]/14">
                       <CheckCircle className="h-9 w-9 text-[#00C176]" />
                     </div>
@@ -157,7 +162,7 @@ export default function Contact() {
                       {isRtl ? 'تم إرسال رسالتك بنجاح' : 'Your message was sent successfully'}
                     </h2>
                     <p className="max-w-md text-sm leading-7 text-white/62">
-                      {isRtl ? 'وصلت رسالتك إلى الفريق. إذا كنت طالبًا مشتركًا، تابع طلبك من خلال الدعم داخل حسابك.' : 'Your message reached the team. Enrolled students can follow up through in-account support.'}
+                      {isRtl ? 'إذا كنت طالبًا مشتركًا، تابع طلبك من خلال الدعم داخل حسابك.' : 'Enrolled students can follow up through in-account support.'}
                     </p>
                     <Button
                       variant="outline"
@@ -175,7 +180,7 @@ export default function Contact() {
                         {isRtl ? 'أرسل رسالتك' : 'Send your message'}
                       </p>
                       <h2 className="mt-3 text-2xl font-extrabold tracking-[-0.03em] text-white">
-                        {isRtl ? 'نموذج بسيط وواضح' : 'A simple, clear form'}
+                        {isRtl ? 'اسألنا عن الدورات والباقات' : 'Ask about a course or package'}
                       </h2>
                     </div>
 
@@ -184,7 +189,7 @@ export default function Contact() {
                         {isRtl ? 'البريد الإلكتروني' : 'Your email'}
                       </label>
                       <Input
-                        id="contact-email"
+                        id="contact-email" maxLength={254}
                         autoComplete="email"
                         type="email"
                         dir="ltr"
@@ -192,7 +197,7 @@ export default function Contact() {
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@example.com"
                         required
-                        className="h-12 rounded-2xl border-white/10 bg-white/[0.05] text-white placeholder:text-white/30 focus-visible:ring-emerald-500"
+                        className="h-12 rounded-2xl border-white/10 bg-white/[0.05] text-white placeholder:text-white/60 focus-visible:ring-emerald-500"
                       />
                     </div>
 
@@ -201,8 +206,8 @@ export default function Contact() {
                         {isRtl ? 'رسالتك' : 'Your message'}
                       </label>
                       <textarea
-                        id="contact-message"
-                        className="min-h-[180px] w-full resize-y rounded-[1.4rem] border border-white/10 bg-white/[0.05] px-4 py-3 text-sm text-white placeholder:text-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        id="contact-message" minLength={5} maxLength={2000}
+                        className="min-h-[180px] w-full resize-y rounded-[1.4rem] border border-white/10 bg-white/[0.05] px-4 py-3 text-sm text-white placeholder:text-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
                         placeholder={isRtl ? 'اكتب رسالتك هنا...' : 'Write your message here...'}
@@ -210,11 +215,11 @@ export default function Contact() {
                       />
                     </div>
 
-                    {error ? <p className="text-sm text-red-300">{error}</p> : null}
+                    {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
 
                     <Button
                       type="submit"
-                      className="h-12 w-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 text-sm font-semibold text-white shadow-[0_14px_36px_rgba(0,193,118,0.28)] hover:from-emerald-500 hover:to-teal-600"
+                      className="h-12 w-full rounded-full bg-gradient-to-r from-emerald-700 to-teal-800 text-sm font-semibold text-white shadow-[0_14px_36px_rgba(0,193,118,0.28)] hover:from-emerald-800 hover:to-teal-900"
                       disabled={sending}
                     >
                       {sending ? (

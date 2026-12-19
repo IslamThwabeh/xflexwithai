@@ -1,3 +1,4 @@
+import { PackageGuide } from "@/components/public/PackageGuide";
 import { ComprehensiveOffer } from '@/components/ComprehensiveOffer';
 import { localizePublicHref } from '@/lib/publicLocaleHref';
 import { useEffect, useRef } from 'react';
@@ -11,7 +12,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { formatIlsAmount, getPackageDisplayPricing } from '@/lib/packagePricing';
 import { PUBLIC_CATALOG_STALE_MS, PUBLIC_OFFER_STATE_STALE_MS } from '@/lib/queryCaching';
 import { trpc } from '@/lib/trpc';
-import { trackPackageView } from '@/lib/analytics';
+import { useAnalyticsConsent, trackPackageView } from '@/lib/analytics';
 import UpgradeCallout from '@/components/UpgradeCallout';
 import { useAuth } from '@/_core/hooks/useAuth';
 
@@ -41,6 +42,7 @@ export default function PackageDetails() {
     enabled: slug === 'live-package',
     staleTime: PUBLIC_OFFER_STATE_STALE_MS,
   });
+  const analyticsAllowed = useAnalyticsConsent();
   const trackedPackageView = useRef("");
   const offerPanel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -53,7 +55,7 @@ export default function PackageDetails() {
   }, [pkg?.slug]);
 
   useEffect(() => {
-    if (!pkg?.slug) return;
+    if (!analyticsAllowed || !pkg?.slug || !window.location.pathname.endsWith("/" + pkg.slug)) return;
     const trackingKey = `${language}:${pkg.slug}`;
     if (trackedPackageView.current === trackingKey) return;
     const pricing = getPackageDisplayPricing(pkg.slug, pkg.price, pkg.renewalPrice, pkg.currency);
@@ -64,7 +66,7 @@ export default function PackageDetails() {
       language,
     });
     trackedPackageView.current = trackingKey;
-  }, [language, pkg]);
+  }, [analyticsAllowed, language, pkg]);
 
   if (isLoading) {
     return (
@@ -282,8 +284,7 @@ export default function PackageDetails() {
               {isComprehensive && <><ComprehensiveOffer/><UpgradeCallout /></>}
               {isLive && !liveState?.purchasable ? <Button size="lg" disabled className="w-full font-bold">
                 {language === 'ar' ? 'التسجيل مغلق حالياً' : 'Registration is closed'}
-              </Button> : <Link href={upgradeEligibility?.isUpgrade ? '/upgrade' : localizePublicHref(`/checkout/${pkg.slug}`, language)}>
-                <Button
+              </Button> : <Button asChild
                   size="lg"
                   className={`w-full font-bold ${
                     isComprehensive
@@ -291,14 +292,16 @@ export default function PackageDetails() {
                       : 'bg-gray-900 hover:bg-gray-800 text-white'
                   }`}
                 >
-                  <ShoppingCart className="w-4 h-4" />
-                  {upgradeEligibility?.isUpgrade ? (language === 'ar' ? 'ترقية إلى الباقة الشاملة' : 'Upgrade to Comprehensive') : t('home.packages.choosePlan')}
-                </Button>
-              </Link>}
+                  <Link href={upgradeEligibility?.isUpgrade ? '/upgrade' : localizePublicHref(`/checkout/${pkg.slug}`, language)}>
+                    <ShoppingCart className="w-4 h-4" />
+                    {upgradeEligibility?.isUpgrade ? (language === 'ar' ? 'ترقية إلى الباقة الشاملة' : 'Upgrade to Comprehensive') : t('home.packages.choosePlan')}
+                  </Link>
+                </Button>}
               {isComprehensive && <EasyLifeNotice appearance="dark" className="mt-5" />}
             </div>
           </div>
         </div>
+        {!isLive && <PackageGuide ar={isRTL} comprehensive={isComprehensive} />}
       </div>
       </div>
     </CinematicPublicLayout>

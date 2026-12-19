@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  chooseAnalytics,
   buildSafePageLocation,
   buildSafeReferrer,
   classifyAiReferrer,
@@ -20,6 +21,10 @@ describe("public acquisition analytics contract", () => {
     expect(getAnalyticsPageType("/ar/articles/risk-management")).toBe("article");
     expect(getAnalyticsPageType("/register")).toBe("registration");
     expect(getAnalyticsPageType("/checkout/basic")).toBe("checkout");
+    expect(getAnalyticsPageType("/ar/checkout/comprehensive")).toBe("checkout");
+    expect(getAnalyticsPageType("/en/checkout/live-package")).toBe("checkout");
+    expect(getAnalyticsPageType("/ar/checkout/123")).toBeNull();
+    expect(getAnalyticsPageType("/ar/articles/a%40example.com")).toBeNull();
 
     for (const privatePath of [
       "/admin",
@@ -47,7 +52,8 @@ describe("public acquisition analytics contract", () => {
       "https://xflexacademy.com/register?utm_source=google&utm_campaign=academy&email=person%40example.com&ref=SECRET&next=%2Forders&unknown=value",
     )).toBe("https://xflexacademy.com/register?utm_source=google&utm_campaign=academy");
     expect(buildSafeReferrer("https://example.com/search?q=private#result"))
-      .toBe("https://example.com/search");
+      .toBe("https://example.com/");
+    expect(buildSafePageLocation("https://xflexacademy.com/en?utm_term=person%40example.com&gclid=click&utm_content=123456789")).toBe("https://xflexacademy.com/en");
   });
 
   it("distinguishes AI assistants from ordinary Bing and Google search traffic", () => {
@@ -70,6 +76,13 @@ describe("public acquisition analytics contract", () => {
     expect(gtag).not.toHaveBeenCalled();
   });
 
+  it.each([null, "no", "invalid"])("blocks tag loading and collection for %s", (choice) => {
+    const gtag = vi.fn();
+    vi.stubGlobal("window", { location: { pathname: "/en" }, localStorage: { getItem: () => choice }, gtag });
+    expect(trackAnalyticsEvent("page_view")).toBe(false);
+    expect(gtag).not.toHaveBeenCalled();
+  });
+
   it("initializes without an automatic page view and emits the requested public event", () => {
     const gtag = vi.fn();
     const appendChild = vi.fn();
@@ -81,27 +94,42 @@ describe("public acquisition analytics contract", () => {
       },
       dataLayer: [],
       gtag,
+      localStorage: {
+        getItem: vi.fn(() => "yes"),
+        setItem(_key: string, value: string) { this.getItem.mockReturnValue(value); },
+      },
+      dispatchEvent: vi.fn(),
       __xflexAnalyticsConfigured: false,
     });
+    const target = { dataLayer: [] as IArguments[], document: { querySelector: () => true, createElement: () => ({}), head: { appendChild } } };
+    const frame = { style: {}, setAttribute: vi.fn(), contentWindow: target, remove: vi.fn(), isConnected: true };
     vi.stubGlobal("document", {
-      getElementById: vi.fn(() => null),
-      querySelector: vi.fn(() => null),
-      createElement: vi.fn(() => ({})),
-      head: { appendChild },
+      body: { appendChild: vi.fn() },
+      createElement: vi.fn(() => frame),
       referrer: "https://www.google.com/search?q=private",
     });
 
     expect(trackAnalyticsEvent("page_view", { page_path: "/ar" }, "/ar")).toBe(true);
-    expect(gtag).toHaveBeenCalledWith("config", "G-FF2Z99PWHG", expect.objectContaining({
+    expect(appendChild).not.toHaveBeenCalled();
+    (frame as unknown as HTMLIFrameElement).onload?.(new Event("load"));
+    const calls = () => target.dataLayer.map(args => Array.from(args));
+    expect(calls()).toContainEqual(["config", "G-FF2Z99PWHG", expect.objectContaining({
       send_page_view: false,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
-    }));
-    expect(gtag).toHaveBeenCalledWith("event", "page_view", expect.objectContaining({
+    })]);
+    expect(calls()).toContainEqual(["event", "page_view", expect.objectContaining({
       page_path: "/ar",
       page_location: "https://xflexacademy.com/ar?utm_source=google",
-      page_referrer: "https://www.google.com/search",
-    }));
+      page_referrer: "https://www.google.com/",
+    })]);
     expect(appendChild).toHaveBeenCalledTimes(1);
+    const denied = { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" };
+    expect(calls()[0]).toEqual(["consent", "default", denied]);
+    expect(calls()[1]).toEqual(["consent", "update", { ...denied, analytics_storage: "granted" }]);
+    expect(chooseAnalytics(false)).toBe(true);
+    expect(calls().at(-1)).toEqual(["consent", "update", denied]);
+    expect(frame.remove).toHaveBeenCalledOnce();
+    expect(trackAnalyticsEvent("page_view")).toBe(false);
   });
 });
