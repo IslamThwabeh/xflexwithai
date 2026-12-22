@@ -25822,6 +25822,22 @@ export async function logEmailDeliveryAttempts(inputs: Array<{
         createdAt,
       })));
     }
+    // Some webhooks arrive before the send response. Reconcile only the new
+    // per-recipient references, with a single indexed probe per bounded batch.
+    const references = inputs.flatMap(row => row.status === 'sent' && row.providerClientReference?.startsWith('rec:')
+      ? [row.providerClientReference] : []);
+    if (references.length) {
+      const early = await db.select().from(emailProviderWebhookEvents).where(and(
+        eq(emailProviderWebhookEvents.provider, 'zeptomail'),
+        inArray(emailProviderWebhookEvents.providerClientReference, references),
+        eq(emailProviderWebhookEvents.matchedLogCount, 0),
+      )).orderBy(asc(emailProviderWebhookEvents.id));
+      for (const event of early) {
+        await projectZeptoMailEvent(db, event.id, {
+          ...event, deliveryStatus: event.deliveryStatus as ProviderDeliveryStatus | null,
+        }, event.receivedAt);
+      }
+    }
   } catch (error) {
     logger.warn('[EMAIL_AUDIT] Failed to persist batch delivery logs', {
       recipientCount: inputs.length,
@@ -25882,6 +25898,14 @@ export function buildZeptoMailDeliveryLogMatchQueries(
   database: ZeptoMailDeliveryLogMatchDatabase,
   input: ZeptoMailDeliveryLogMatchInput,
 ) {
+  // A batch request id is shared. A personalized reference identifies just one
+  // envelope. Never fall back to a sibling if the address and reference disagree.
+  if (input.providerClientReference?.startsWith('rec-copy:')) return [];
+  if (input.providerClientReference?.startsWith('rec:')) {
+    return [buildZeptoMailDeliveryLogMatchQuery(database, input,
+      eq(emailDeliveryLogs.providerClientReference, input.providerClientReference))];
+  }
+  if (!input.recipientEmail) return [];
   const queries = [
     buildZeptoMailDeliveryLogMatchQuery(
       database,
@@ -25949,6 +25973,39 @@ export async function recordZeptoMailWebhookEvent(input: {
   }
   if (!inserted) return { duplicate: true, matchedLogCount: 0 };
 
+  const matchedLogCount = await projectZeptoMailEvent(db, inserted.id, input, receivedAt);
+  if (
+    input.recipientEmail
+    && (input.deliveryStatus === 'bounced_hard' || input.deliveryStatus === 'complained')
+    && isLikelyValidEmail(input.recipientEmail)
+  ) {
+    await recordPermanentEmailSuppression({
+      email: input.recipientEmail,
+      reason: input.diagnostic || `ZeptoMail ${input.eventName}`,
+      source: 'zeptomail_webhook',
+      provider: 'zeptomail',
+      metadata: {
+        providerEventId: input.providerEventId,
+        providerRequestId: input.providerRequestId,
+        eventName: input.eventName,
+      },
+    });
+  }
+
+  return { duplicate: false, matchedLogCount };
+}
+
+async function projectZeptoMailEvent(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  eventId: number,
+  input: ZeptoMailDeliveryLogMatchInput & {
+    eventName: string;
+    deliveryStatus: ProviderDeliveryStatus | null;
+    eventAt: string | null;
+    diagnostic: string | null;
+  },
+  receivedAt: string,
+) {
   const matchedLogs = mergeZeptoMailDeliveryLogMatchRows(await Promise.all(
     buildZeptoMailDeliveryLogMatchQueries(db, {
       providerRequestId: input.providerRequestId,
@@ -25971,7 +26028,14 @@ export async function recordZeptoMailWebhookEvent(input: {
     const nextStatus = input.deliveryStatus!;
     await db.update(emailDeliveryLogs).set({
       status: nextStatus,
-      providerClientReference: input.providerClientReference ?? undefined,
+      // Preserve the envelope reference even if a provider echoes a literal merge tag.
+      providerClientReference: input.providerClientReference
+        ? sql`coalesce(${emailDeliveryLogs.providerClientReference}, ${input.providerClientReference})`
+        : undefined,
+      metadata: sql`CASE WHEN ${emailDeliveryLogs.providerClientReference} LIKE 'rec:%'
+        THEN json_set(coalesce(${emailDeliveryLogs.metadata}, '{}'),
+          '$.webhookReceivedAt', ${receivedAt}, '$.providerTimestamp', ${input.eventAt})
+        ELSE ${emailDeliveryLogs.metadata} END`,
       providerEventName: input.eventName,
       providerEventAt: effectiveEventAt,
       finalStatusAt: isFinalProviderDeliveryStatus(nextStatus) ? effectiveEventAt : null,
@@ -25990,27 +26054,9 @@ export async function recordZeptoMailWebhookEvent(input: {
   await db.update(emailProviderWebhookEvents).set({
     matchedLogCount: matchedLogIds.length,
     projectedLogCount: projectedLogs.length,
-  }).where(eq(emailProviderWebhookEvents.id, inserted.id));
+  }).where(eq(emailProviderWebhookEvents.id, eventId));
 
-  if (
-    input.recipientEmail
-    && (input.deliveryStatus === 'bounced_hard' || input.deliveryStatus === 'complained')
-    && isLikelyValidEmail(input.recipientEmail)
-  ) {
-    await recordPermanentEmailSuppression({
-      email: input.recipientEmail,
-      reason: input.diagnostic || `ZeptoMail ${input.eventName}`,
-      source: 'zeptomail_webhook',
-      provider: 'zeptomail',
-      metadata: {
-        providerEventId: input.providerEventId,
-        providerRequestId: input.providerRequestId,
-        eventName: input.eventName,
-      },
-    });
-  }
-
-  return { duplicate: false, matchedLogCount: matchedLogIds.length };
+  return matchedLogIds.length;
 }
 
 export async function getEmailDeliveryLogs(filters?: EmailDeliveryLogFilters & {

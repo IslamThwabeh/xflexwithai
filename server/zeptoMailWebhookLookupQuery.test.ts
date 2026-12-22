@@ -81,7 +81,7 @@ describe("ZeptoMail webhook delivery-log lookup", () => {
       const queries = buildZeptoMailDeliveryLogMatchQueries(drizzle(database), {
         providerRequestId: "request-1",
         providerClientReference: null,
-        recipientEmail: null,
+        recipientEmail: "single@example.com",
       });
 
       expect(queries).toHaveLength(1);

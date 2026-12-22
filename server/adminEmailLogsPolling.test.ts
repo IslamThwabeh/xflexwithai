@@ -43,7 +43,7 @@ describe("Admin Email Logs outbox-health polling", () => {
 
   it("defaults the audit page to seven days and uses indexed exact email matching", () => {
     expect(source).toContain("useState<DeliveryDatePreset>('last7')");
-    expect(source).toContain("useState(() => getAmmanDateValue(-6))");
+    expect(source).toContain("useState(() => getAcademyDateValue(-6))");
     expect(backendSource).toContain("eq(emailDeliveryLogs.recipientEmail, normalizedQuery)");
     expect(backendSource).toContain("isLikelyValidEmail(normalizedQuery)");
   });

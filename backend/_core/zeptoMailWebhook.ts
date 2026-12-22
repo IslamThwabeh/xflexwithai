@@ -104,8 +104,8 @@ function asString(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-function firstValue(value: unknown) {
-  return Array.isArray(value) ? value[0] : value;
+function values(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [value];
 }
 
 function normalizeEventName(value: string) {
@@ -113,15 +113,10 @@ function normalizeEventName(value: string) {
 }
 
 function getRecipientEmail(emailInfo: Record<string, unknown> | null) {
-  const recipients = Array.isArray(emailInfo?.to) ? emailInfo?.to : [];
-  for (const recipient of recipients) {
-    const record = asRecord(recipient);
-    const nestedAddress = asString(asRecord(record?.email_address)?.address);
-    const directAddress = asString(record?.address);
-    const address = nestedAddress ?? directAddress;
-    if (address) return normalizeEmailAddress(address);
-  }
-  return null;
+  const recipients = values(emailInfo?.to);
+  if (recipients.length !== 1) return null;
+  const recipient = asRecord(recipients[0]);
+  return asString(asRecord(recipient?.email_address)?.address) ?? asString(recipient?.address);
 }
 
 function normalizeEventTimestamp(value: unknown) {
@@ -131,7 +126,7 @@ function normalizeEventTimestamp(value: unknown) {
   const parsed = Number.isFinite(numeric)
     ? new Date(numeric < 10_000_000_000 ? numeric * 1000 : numeric)
     : new Date(String(raw));
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  return !Number.isFinite(parsed.getTime()) ? null : parsed.toISOString();
 }
 
 function getDeliveryStatus(eventName: string): ZeptoMailDeliveryStatus | null {
@@ -140,37 +135,56 @@ function getDeliveryStatus(eventName: string): ZeptoMailDeliveryStatus | null {
   if (eventName.includes("feedback") || eventName.includes("complaint") || eventName.includes("fbl")) return "complained";
   if (eventName.includes("defer") || eventName.includes("queue")) return "deferred";
   if (eventName.includes("reject") || eventName.includes("process_failed") || eventName.includes("processfailed")) return "rejected";
-  if (eventName.includes("deliver") || eventName.includes("open") || eventName.includes("click")) return "delivered";
+  if (/^(?:email_)?(?:delivered|delivery|opens?|(?:link_)?clicks?)$/.test(eventName)) return "delivered";
   return null;
 }
 
-export function parseZeptoMailWebhookEvent(payloadText: string): ParsedZeptoMailWebhookEvent {
+// A webhook transaction can include several emails and several recipient outcomes.
+// Keep the original ID for the first event so retries of legacy payloads stay idempotent.
+export function parseZeptoMailWebhookEvents(payloadText: string): ParsedZeptoMailWebhookEvent[] {
   const payload = asRecord(JSON.parse(payloadText));
-  if (!payload) throw new Error("Webhook payload must be an object");
-  const eventMessage = asRecord(firstValue(payload.event_message));
-  const emailInfo = asRecord(eventMessage?.email_info);
-  const eventData = asRecord(firstValue(eventMessage?.event_data));
-  const details = asRecord(firstValue(eventData?.details));
-  const providerEventId = asString(payload.webhook_request_id);
-  const providerRequestId = asString(eventMessage?.request_id);
-  const rawEventName = asString(firstValue(payload.event_name)) ?? asString(eventData?.object);
-  if (!providerEventId || !providerRequestId || !rawEventName) {
-    throw new Error("Webhook payload is missing its event or request identifier");
+  const transaction = asString(payload?.webhook_request_id);
+  if (!payload || !transaction) throw new Error("Missing webhook identifier");
+  const events: ParsedZeptoMailWebhookEvent[] = [];
+  const names = values(payload.event_name);
+  for (const rawMessage of values(payload.event_message)) {
+    const message = asRecord(rawMessage);
+    const info = asRecord(message?.email_info);
+    const requestId = asString(message?.request_id);
+    if (!requestId || !info) throw new Error("Missing email message");
+    for (const rawData of values(message?.event_data)) {
+      const data = asRecord(rawData);
+      const name = (names.length === 1 && asString(names[0])) || asString(data?.object);
+      if (!name) throw new Error("Missing event name");
+      const eventName = normalizeEventName(name);
+      for (const rawDetail of values(data?.details)) {
+        if (events.length >= 64) throw new Error("Too many webhook events");
+        const details = asRecord(rawDetail);
+        const address = asString(details?.bounced_recipient) ?? asString(details?.delivered_recipient)
+          ?? asString(details?.fblFrom) ?? asString(details?.recipient) ?? getRecipientEmail(info);
+        const reference = asString(info.client_reference);
+        const eventTime = normalizeEventTimestamp(details?.time ?? details?.delivered_time ?? details?.modified_time);
+        events.push({
+          providerEventId: events.length ? transaction + ":" + events.length : transaction,
+          providerRequestId: requestId,
+          providerClientReference: reference,
+          eventName,
+          deliveryStatus: getDeliveryStatus(eventName),
+          recipientEmail: address ? normalizeEmailAddress(address) : null,
+          subject: asString(info.subject),
+          diagnostic: asString(details?.diagnostic_message) ?? asString(details?.reason),
+          // processed_time is the send time. Never present it as a server delivery time.
+          eventAt: eventTime,
+        });
+      }
+    }
   }
-  const eventName = normalizeEventName(rawEventName);
-  const reason = asString(details?.reason);
-  const diagnosticMessage = asString(details?.diagnostic_message);
-  return {
-    providerEventId,
-    providerRequestId,
-    providerClientReference: asString(emailInfo?.client_reference),
-    eventName,
-    deliveryStatus: getDeliveryStatus(eventName),
-    recipientEmail: normalizeEmailAddress(asString(details?.bounced_recipient) ?? getRecipientEmail(emailInfo) ?? "") || null,
-    subject: asString(emailInfo?.subject),
-    diagnostic: diagnosticMessage ?? reason,
-    eventAt: normalizeEventTimestamp(details?.time ?? details?.modified_time ?? emailInfo?.processed_time),
-  };
+  if (!events.length) throw new Error("Empty webhook");
+  return events;
+}
+
+export function parseZeptoMailWebhookEvent(payloadText: string) {
+  return parseZeptoMailWebhookEvents(payloadText)[0];
 }
 
 export async function handleZeptoMailWebhookRequest(request: Request, secret: string) {
@@ -202,12 +216,15 @@ export async function handleZeptoMailWebhookRequest(request: Request, secret: st
           secret,
         })
       : extractZeptoMailSignedPayload(rawBody, request.headers.get("content-type") ?? "");
-    const event = parseZeptoMailWebhookEvent(payload);
-    const result = await db.recordZeptoMailWebhookEvent(event);
-    return jsonResponse(200, {
-      status: result.duplicate ? "duplicate" : "accepted",
-      matchedLogCount: result.matchedLogCount,
-    });
+    const events = parseZeptoMailWebhookEvents(payload);
+    let duplicate = true;
+    let matchedLogCount = 0;
+    for (const event of events) {
+      const result = await db.recordZeptoMailWebhookEvent(event);
+      duplicate = duplicate && result.duplicate;
+      matchedLogCount += result.matchedLogCount;
+    }
+    return jsonResponse(200, { status: duplicate ? "duplicate" : "accepted", matchedLogCount });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const isAuthenticationFailure = /signature|timestamp|secret/i.test(message);

@@ -15,7 +15,11 @@ Implementation and production deployment approved by the owner on 18 November 20
 
 ## Delivery and isolation
 
-The `management` delivery kind uses the existing recommendation BCC/retry/provider system and has priority over initial recommendation sends. It is deliberately outside ordinary stale-update and orphan-result suppression, so a closed/cancelled root or expired publishing session cannot discard the notice. No new cron exists.
+Since December 22, 2026, each new recommendation batch uses [ZeptoMail's personalized batch API](https://www.zoho.com/zeptomail/help/api/batch-email-sending.html). Every student has a separate client reference. The academy copy has its own reference. Never send the batch payload to the ordinary email endpoint. Existing BCC history remains unchanged.
+
+In Admin → Email Delivery Logs → Recommendations, expand the group or select the detailed view and filter by student. Compare the queue delay with the provider's server delivery time, when supplied. The separate webhook receipt time includes notification latency. A provider acceptance without a recipient event leaves the delivery time unknown. A server receipt does not establish when a phone displayed a notification. During verification, check the next normal send for independent student confirmations and matching references. Do not resend accepted recommendations for verification.
+
+The `management` delivery kind uses the recommendation delivery queue and its bounded retries and has priority over initial recommendation sends. It is deliberately outside ordinary stale-update and orphan-result suppression, so a closed/cancelled root or expired publishing session cannot discard the notice. No new cron exists.
 
 The audience is restricted to the original root's delivery records, including clients online at publication. It never expands to unrelated/new subscribers. Current account, staff/analyst exclusion, matching email, notification-control/preference checks and permanent email suppression remain enforced. Expired subscriptions do not suppress management notices to the original audience; thread muting does not suppress them. Missing, blocked and staff/analyst accounts are excluded when preparing the audience. Unsafe account changes after preparation, opted-out clients and permanent suppressions produce skipped/suppressed delivery records in full-admin monitoring. Provider acceptance is not inbox delivery. Existing bounded retries/dead-letter visibility remain; no unlimited retry promise.
 

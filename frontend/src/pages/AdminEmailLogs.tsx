@@ -1,3 +1,5 @@
+import { ACADEMY_TIME_ZONE, ACADEMY_TIME_LABEL_AR, ACADEMY_TIME_LABEL_EN } from '@shared/academyLocale';
+import { deliverySeconds } from '@shared/emailDeliveryLifecycle';
 import DashboardLayout from '@/components/DashboardLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,16 +35,33 @@ const DELIVERY_CATEGORIES: Array<{ key: DeliveryCategory; labelEn: string; label
 const DELIVERY_PAGE_SIZE = 50;
 const OUTBOX_HEALTH_REFRESH_MS = 5 * 60_000;
 
-function getAmmanDateValue(offsetDays = 0) {
+function getAcademyDateValue(offsetDays = 0) {
   const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Amman',
+    timeZone: ACADEMY_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   });
-  const date = new Date();
-  date.setDate(date.getDate() + offsetDays);
-  return formatter.format(date);
+  const date = new Date(formatter.format(new Date()) + 'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate() + offsetDays);
+  return date.toISOString().slice(0, 10);
+}
+
+// The audit table uses SQLite UTC timestamps. Resolve each boundary independently
+// so that a Palestine clock change inside the selected range is respected.
+function auditDayBoundary(day: string, end = false) {
+  if (!day) return undefined;
+  const wall = Date.parse(day + 'T00:00:00Z') + (end ? 86400000 : 0);
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: ACADEMY_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  let instant = wall;
+  for (let i = 0; i < 2; i++) {
+    const parts = Object.fromEntries(formatter.formatToParts(instant).map(p => [p.type, Number(p.value)]));
+    instant += wall - Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  }
+  return new Date(instant - (end ? 1000 : 0)).toISOString().slice(0, 19).replace('T', ' ');
 }
 
 function getDeliveryMetadata(log: any) {
@@ -56,7 +75,7 @@ function getDeliveryMetadata(log: any) {
 
 function getDeliveryGroupKey(log: any) {
   const metadata = getDeliveryMetadata(log);
-  const batchKey = metadata.batchId || metadata.messageId || metadata.recommendationId || metadata.orderId || metadata.flowId || '';
+  const batchKey = metadata.eventKey || metadata.batchId || metadata.messageId || metadata.recommendationId || metadata.orderId || metadata.flowId || '';
   return [
     log.eventType,
     log.templateId || '',
@@ -115,7 +134,35 @@ function formatDeliveryLogTimestamp(value: string | null | undefined, locale: st
     : value;
   const parsed = new Date(normalized);
 
-  return Number.isNaN(parsed.getTime()) ? fallback : parsed.toLocaleString(locale);
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed.toLocaleString(locale, { timeZone: ACADEMY_TIME_ZONE });
+}
+
+function RecommendationTiming({ log, ar }: { log: any; ar: boolean }) {
+  const info = getDeliveryMetadata(log);
+  if (info?.deliveryMode !== 'recipient_batch' || !info.acceptedAt) return null;
+  const queue = deliverySeconds(info.queuedAt, info.acceptedAt);
+  const delivery = log.status === 'delivered' && /^(email_)?(delivered|delivery)$/.test(log.providerEventName)
+    ? deliverySeconds(info.acceptedAt, info.providerTimestamp) : null;
+  const confirmation = deliverySeconds(info.acceptedAt, info.webhookReceivedAt);
+  const unit = ar ? ' ث' : ' s';
+  return (
+    <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+      {queue !== null && <div>{ar ? 'من الانتظار حتى قبول المزود' : 'Queued to accepted'} · {queue}{unit}</div>}
+      {log.status === 'sent' && <div>{ar ? 'لم يصل تأكيد فردي بعد' : 'Awaiting individual confirmation'}</div>}
+      {log.status === 'delivered' && (delivery !== null
+        ? <div>{ar ? 'من القبول حتى خادم البريد' : 'Accepted to mail server'} · {delivery}{unit}</div>
+        : <div>{ar ? 'وقت التسليم الدقيق غير متاح' : 'Exact delivery time unavailable'}</div>)}
+      {delivery === null && confirmation !== null && <div>
+        {ar ? 'من القبول حتى وصول الإشعار للنظام' : 'Accepted to webhook receipt'} · {confirmation}{unit}
+      </div>}
+      {delivery !== null && <div>
+        {ar ? 'استلام خادم البريد' : 'Mail server receipt'} · {formatDeliveryLogTimestamp(info.providerTimestamp, ar ? 'ar-PS' : 'en-GB', '—')}
+      </div>}
+      {info.webhookReceivedAt && <div>
+        {ar ? 'وصول الإشعار للنظام' : 'Webhook received'} · {formatDeliveryLogTimestamp(info.webhookReceivedAt, ar ? 'ar-PS' : 'en-GB', '—')}
+      </div>}
+    </div>
+  );
 }
 
 function formatMetadata(value: string | null | undefined) {
@@ -146,7 +193,7 @@ function formatRelativeEmailAge(value: string | null | undefined, fallback: stri
 function getStatusLabel(status: string, isRtl: boolean) {
   if (status === 'sent') return isRtl ? 'قَبِلها المزود' : 'Provider accepted';
   if (status === 'deferred') return isRtl ? 'مؤجل لدى المزود' : 'Provider deferred';
-  if (status === 'delivered') return isRtl ? 'تم التسليم' : 'Delivered';
+  if (status === 'delivered') return isRtl ? 'استلم خادم البريد' : 'Mail server accepted';
   if (status === 'bounced_soft') return isRtl ? 'ارتداد مؤقت' : 'Soft bounce';
   if (status === 'bounced_hard') return isRtl ? 'ارتداد نهائي' : 'Hard bounce';
   if (status === 'rejected') return isRtl ? 'رفضها المزود' : 'Provider rejected';
@@ -179,8 +226,8 @@ export default function AdminEmailLogs() {
   const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>('all');
   const [deliveryEventTypeDraft, setDeliveryEventTypeDraft] = useState('');
   const [deliveryEventType, setDeliveryEventType] = useState('');
-  const [deliveryFromDate, setDeliveryFromDate] = useState(() => getAmmanDateValue(-6));
-  const [deliveryToDate, setDeliveryToDate] = useState(() => getAmmanDateValue());
+  const [deliveryFromDate, setDeliveryFromDate] = useState(() => getAcademyDateValue(-6));
+  const [deliveryToDate, setDeliveryToDate] = useState(() => getAcademyDateValue());
   const [deliveryOffset, setDeliveryOffset] = useState(0);
   const [deliveryView, setDeliveryView] = useState<DeliveryLogView>('detailed');
   const requestedFeature = new URLSearchParams(window.location.search).get('feature');
@@ -210,8 +257,8 @@ export default function AdminEmailLogs() {
     status: deliveryStatus === 'all' ? undefined : deliveryStatus,
     eventType: deliveryEventType.trim() || undefined,
     eventCategory: deliveryCategory === 'all' ? undefined : deliveryCategory,
-    fromDate: deliveryFromDate || undefined,
-    toDate: deliveryToDate ? `${deliveryToDate} 23:59:59` : undefined,
+    fromDate: auditDayBoundary(deliveryFromDate),
+    toDate: auditDayBoundary(deliveryToDate, true),
   }), [deliveryOffset, recipientQuery, deliveryStatus, deliveryEventType, deliveryCategory, deliveryFromDate, deliveryToDate]);
 
   const deliverySummaryFilters = useMemo(() => ({
@@ -219,8 +266,8 @@ export default function AdminEmailLogs() {
     status: deliveryStatus === 'all' ? undefined : deliveryStatus,
     eventType: deliveryEventType.trim() || undefined,
     eventCategory: deliveryCategory === 'all' ? undefined : deliveryCategory,
-    fromDate: deliveryFromDate || undefined,
-    toDate: deliveryToDate ? `${deliveryToDate} 23:59:59` : undefined,
+    fromDate: auditDayBoundary(deliveryFromDate),
+    toDate: auditDayBoundary(deliveryToDate, true),
   }), [recipientQuery, deliveryStatus, deliveryEventType, deliveryCategory, deliveryFromDate, deliveryToDate]);
 
   const applyTextFilters = () => {
@@ -310,20 +357,20 @@ export default function AdminEmailLogs() {
       return;
     }
     if (preset === 'today') {
-      const today = getAmmanDateValue();
+      const today = getAcademyDateValue();
       setDeliveryFromDate(today);
       setDeliveryToDate(today);
       return;
     }
     if (preset === 'yesterday') {
-      const yesterday = getAmmanDateValue(-1);
+      const yesterday = getAcademyDateValue(-1);
       setDeliveryFromDate(yesterday);
       setDeliveryToDate(yesterday);
       return;
     }
     if (preset === 'last7') {
-      setDeliveryFromDate(getAmmanDateValue(-6));
-      setDeliveryToDate(getAmmanDateValue());
+      setDeliveryFromDate(getAcademyDateValue(-6));
+      setDeliveryToDate(getAcademyDateValue());
     }
   };
 
@@ -749,7 +796,9 @@ export default function AdminEmailLogs() {
               <p>{isRtl ? 'إذا لم تجد أي صف: لم تُسجَّل محاولة إرسال من هذا المسار بعد.' : 'If you find no rows: no send attempt has been logged for that flow yet.'}</p>
               <p>{isRtl ? 'تنبيهات انتهاء الاشتراك، LexAI، التجديد، الترحيب، الإنجازات، والخمول موجودة تحت تصنيف الاشتراكات.' : 'Subscription expiry, LexAI expiry, renewal, welcome, milestone, and inactivity emails are under Lifecycle.'}</p>
               <p>{isRtl ? 'إذا كانت الحالة فشل: راجع رسالة الخطأ لمعرفة رفض ZeptoMail أو فشل المزود.' : 'If status is failed: inspect the error message for provider rejection or transport failure.'}</p>
-              <p>{isRtl ? 'قَبِلها المزود تعني أن ZeptoMail استلم الطلب؛ تم التسليم تعني أن خادم بريد المستلم أكّد الاستلام عبر Webhook.' : 'Provider accepted means ZeptoMail accepted the request; Delivered means the recipient mail server confirmed delivery through the webhook.'}</p>
+              <p>{isRtl
+                ? `الأوقات ${ACADEMY_TIME_LABEL_AR}. قبول ZeptoMail يؤكد بدء الإرسال. استلام خادم البريد لا يحدد وقت ظهور الرسالة أو إشعار الهاتف.`
+                : `Times shown in ${ACADEMY_TIME_LABEL_EN}. ZeptoMail acceptance starts delivery. Mail server confirmation cannot tell when an inbox or phone displayed the message.`}</p>
               <p>{isRtl ? 'ردود الدعم البشري تُرسل الآن كإشعار داخل المنصة وبريد إلكتروني للعميل دائماً، بغض النظر عن حالة اتصاله.' : 'Human support replies now create both an in-app notification and a client email, regardless of online status.'}</p>
               {!!deliverySummary?.legacyTimestampCount && (
                 <p>
@@ -864,6 +913,7 @@ export default function AdminEmailLogs() {
                                       : <MailX className={`h-3.5 w-3.5 ${String(recipient.status || '').startsWith('skipped_') ? 'text-amber-600' : 'text-red-600'}`} />}
                                     <span className="text-muted-foreground">{formatDeliveryLogTimestamp(recipient.createdAt, isRtl ? 'ar-EG' : 'en-US', unavailableDateLabel)}</span>
                                   </div>
+                                  <RecommendationTiming log={recipient} ar={isRtl} />
                                 </div>
                               ))}
                             </div>
@@ -886,7 +936,7 @@ export default function AdminEmailLogs() {
                   <table className="min-w-full text-sm">
                     <thead className="bg-gray-50 dark:bg-slate-900/40 text-xs uppercase tracking-wide text-muted-foreground">
                       <tr>
-                        <th className="px-4 py-3 text-start">{isRtl ? 'التاريخ' : 'Date'}</th>
+                        <th className="px-4 py-3 text-start">{isRtl ? 'التاريخ' : 'Date'}<br />{isRtl ? ACADEMY_TIME_LABEL_AR : ACADEMY_TIME_LABEL_EN}</th>
                         <th className="px-4 py-3 text-start">{isRtl ? 'المستلم' : 'Recipient'}</th>
                         <th className="px-4 py-3 text-start">{isRtl ? 'الحدث' : 'Event'}</th>
                         <th className="px-4 py-3 text-start">{isRtl ? 'الحالة' : 'Status'}</th>
@@ -920,11 +970,12 @@ export default function AdminEmailLogs() {
                               <Badge className={getStatusBadgeClass(log.status)}>
                                 {getStatusLabel(log.status, isRtl)}
                               </Badge>
+                              <RecommendationTiming log={log} ar={isRtl} />
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap text-xs">
                               <div>{log.provider || '-'}</div>
                               {log.providerEventName && <div className="mt-1 text-muted-foreground">{log.providerEventName}</div>}
-                              {log.providerEventAt && <div className="mt-1 text-muted-foreground">{formatDeliveryLogTimestamp(log.providerEventAt, isRtl ? 'ar-EG' : 'en-US', unavailableDateLabel)}</div>}
+                              {log.providerEventAt && getDeliveryMetadata(log)?.deliveryMode !== 'recipient_batch' && <div className="mt-1 text-muted-foreground">{formatDeliveryLogTimestamp(log.providerEventAt, isRtl ? 'ar-EG' : 'en-US', unavailableDateLabel)}</div>}
                               {log.providerRequestId && <div className="mt-1 max-w-[180px] truncate text-muted-foreground" title={log.providerRequestId}>{log.providerRequestId}</div>}
                             </td>
                             <td className="px-4 py-3 min-w-[260px]">

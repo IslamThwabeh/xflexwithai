@@ -12,7 +12,7 @@ vi.mock("../db", () => dbMocks);
 
 import {
   sendEmail,
-  sendRecommendationBccBatch,
+  sendRecommendationBatch,
   sendStaffBccBatch,
 } from "./email";
 
@@ -136,7 +136,7 @@ describe("permanent email suppression", () => {
       new Set(["dead@example.com"]),
     );
 
-    const result = await sendRecommendationBccBatch({
+    const result = await sendRecommendationBatch({
       recipients: [{ email: "dead@example.com", userId: 7 }],
       subject: "Recommendation",
       text: "Recommendation",

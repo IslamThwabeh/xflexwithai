@@ -1,4 +1,4 @@
-import { sendRecommendationBccBatch } from "../_core/email";
+import { sendRecommendationBatch } from "../_core/email";
 import { logger } from "../_core/logger";
 import * as db from "../db";
 
@@ -152,7 +152,7 @@ export async function drainRecommendationDeliveryQueue(input: {
         ? "recommendation_alert"
         : `recommendation_${first.eventKind}`;
       result.providerRequests += 1;
-      const emailResult = await sendRecommendationBccBatch({
+      const emailResult = await sendRecommendationBatch({
         recipients: rows.map((row) => ({
           email: row.recipientEmail,
           userId: row.userId,
@@ -166,6 +166,7 @@ export async function drainRecommendationDeliveryQueue(input: {
         metadata: {
           source: input.source,
           eventKey: first.eventKey,
+          queuedAt: first.createdAt,
           refId: first.refId,
           language: first.language,
         },

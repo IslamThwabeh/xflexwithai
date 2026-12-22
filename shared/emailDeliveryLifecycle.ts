@@ -65,3 +65,10 @@ export function isProviderDeliveryFailure(status: ProviderDeliveryStatus) {
     || status === "rejected"
     || status === "complained";
 }
+
+// A missing or reversed timestamp is not evidence of instant delivery.
+export function deliverySeconds(start?: string | null, end?: string | null): number | null {
+  const from = timestampValue(start);
+  const to = timestampValue(end);
+  return from === null || to === null || to < from ? null : Math.round((to - from) / 100) / 10;
+}

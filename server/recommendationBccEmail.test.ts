@@ -5,10 +5,10 @@ vi.mock("../backend/db", () => ({
   logEmailDeliveryAttempts: vi.fn(),
 }));
 
-import { sendRecommendationBccBatch } from "../backend/_core/email";
+import { sendRecommendationBatch } from "../backend/_core/email";
 import * as db from "../backend/db";
 
-describe("recommendation BCC provider request", () => {
+describe("personalized recommendation email", () => {
   const originalEnv = { ...process.env };
 
   beforeEach(() => {
@@ -18,7 +18,7 @@ describe("recommendation BCC provider request", () => {
     process.env.EMAIL_FROM = "mailer@xflexacademy.com";
     process.env.RECOMMENDATION_EMAIL_TO = "support@xflexacademy.com";
     process.env.ZEPTOMAIL_TOKEN = "test-token";
-    process.env.ZEPTOMAIL_API_URL = "https://zepto.test/send";
+    process.env.ZEPTOMAIL_API_URL = "https://zepto.test/v1.1/email";
   });
 
   afterEach(() => {
@@ -26,14 +26,14 @@ describe("recommendation BCC provider request", () => {
     vi.unstubAllGlobals();
   });
 
-  it("keeps clients out of To and sends them only as BCC", async () => {
+  it("uses separate envelopes and independent references exclusively on the batch endpoint", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ request_id: "provider-request-1" }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     ));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await sendRecommendationBccBatch({
+    const result = await sendRecommendationBatch({
       recipients: [
         { email: "Aya@example.com", userId: 1 },
         { email: "walaa@example.com", userId: 2 },
@@ -46,19 +46,52 @@ describe("recommendation BCC provider request", () => {
     });
 
     const request = JSON.parse(String(fetchMock.mock.calls[0][1].body));
-    expect(request.to).toEqual([
-      { email_address: { address: "support@xflexacademy.com" } },
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://zepto.test/v1.1/email/batch");
+    expect(fetchMock.mock.calls[0][1].redirect).toBe("error");
+    expect(request.client_reference).toBe("{{xflex_delivery_ref}}");
+    expect(request.bcc).toBeUndefined();
+    expect(request.cc).toBeUndefined();
+    expect(request.to.map((row: any) => row.email_address.address)).toEqual([
+      "support@xflexacademy.com", "aya@example.com", "walaa@example.com",
     ]);
-    expect(request.bcc).toEqual([
-      { email_address: { address: "aya@example.com" } },
-      { email_address: { address: "walaa@example.com" } },
-    ]);
-    expect(JSON.stringify(request.to)).not.toContain("aya@example.com");
+    const refs = request.to.map((row: any) => row.merge_info.xflex_delivery_ref);
+    expect(new Set(refs).size).toBe(3);
+    expect(refs[0]).toMatch(/^rec-copy:/);
+    expect(refs[1]).toMatch(/^rec:/);
+    expect(refs[2]).toMatch(/^rec:/);
     expect(result.providerRequestId).toBe("provider-request-1");
     expect(db.logEmailDeliveryAttempts).toHaveBeenCalledWith([
-      expect.objectContaining({ recipientEmail: "aya@example.com", status: "sent" }),
-      expect.objectContaining({ recipientEmail: "walaa@example.com", status: "sent" }),
+      expect.objectContaining({ recipientEmail: "aya@example.com", status: "sent", providerClientReference: refs[1] }),
+      expect.objectContaining({ recipientEmail: "walaa@example.com", status: "sent", providerClientReference: refs[2] }),
     ]);
+  });
+
+  const batch = {
+    recipients: [{ email: "a@example.com", userId: 7 }, { email: "b@example.com", userId: 8 }],
+    subject: "Test", text: "Test", eventType: "recommendation_alert",
+    templateId: "recommendation_alert", providerBatchKey: "test",
+  };
+
+  it("never falls back to a shared To request on an unsupported URL or provider failure", async () => {
+    const send = vi.fn().mockResolvedValue(new Response("rejected", {status: 400}));
+    vi.stubGlobal("fetch", send);
+    process.env.ZEPTOMAIL_API_URL = "https://zepto.test/send";
+    await expect(sendRecommendationBatch(batch)).rejects.toThrow("configuration");
+    expect(send).not.toHaveBeenCalled();
+    process.env.ZEPTOMAIL_API_URL = "https://zepto.test/v1.1/email";
+    await expect(sendRecommendationBatch(batch)).rejects.toThrow("400");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("excludes suppressed addresses and never retries when the acceptance audit fails", async () => {
+    vi.mocked(db.getPermanentlySuppressedEmailAddresses).mockResolvedValue(new Set(["a@example.com"]));
+    vi.mocked(db.logEmailDeliveryAttempts).mockRejectedValue(new Error("audit offline"));
+    const send = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", send);
+    await expect(sendRecommendationBatch(batch)).resolves.toMatchObject({sentUserIds:[8], skippedUserIds:[7]});
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][1].body).not.toContain("a@example.com");
   });
 
   it("enforces the conservative 50-recipient ceiling before calling the provider", async () => {
@@ -69,7 +102,7 @@ describe("recommendation BCC provider request", () => {
       userId: index + 1,
     }));
 
-    await expect(sendRecommendationBccBatch({
+    await expect(sendRecommendationBatch({
       recipients,
       subject: "Recommendation",
       text: "A new recommendation is available.",

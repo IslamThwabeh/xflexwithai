@@ -12,10 +12,10 @@ vi.mock("../backend/db", () => ({
 }));
 
 vi.mock("../backend/_core/email", () => ({
-  sendRecommendationBccBatch: vi.fn(),
+  sendRecommendationBatch: vi.fn(),
 }));
 
-import { sendRecommendationBccBatch } from "../backend/_core/email";
+import { sendRecommendationBatch } from "../backend/_core/email";
 import * as db from "../backend/db";
 import {
   drainRecommendationDeliveryQueue,
@@ -47,7 +47,7 @@ describe("recommendation delivery service", () => {
     expect(getRemainingGenericEmailBudget(12)).toBe(0);
   });
 
-  it("sends one BCC request for an identical event/language recipient group", async () => {
+  it("sends one personalized batch request for an identical event/language recipient group", async () => {
     vi.mocked(db.claimNextRecommendationDeliveryBatch)
       .mockResolvedValueOnce([
         {
@@ -80,7 +80,7 @@ describe("recommendation delivery service", () => {
         } as any,
       ])
       .mockResolvedValueOnce([]);
-    vi.mocked(sendRecommendationBccBatch).mockResolvedValue({
+    vi.mocked(sendRecommendationBatch).mockResolvedValue({
       provider: "zeptomail",
       attemptedProviders: ["zeptomail"],
       providerRequestId: "request-123",
@@ -94,8 +94,8 @@ describe("recommendation delivery service", () => {
       source: "scheduled",
     });
 
-    expect(sendRecommendationBccBatch).toHaveBeenCalledOnce();
-    expect(sendRecommendationBccBatch).toHaveBeenCalledWith(expect.objectContaining({
+    expect(sendRecommendationBatch).toHaveBeenCalledOnce();
+    expect(sendRecommendationBatch).toHaveBeenCalledWith(expect.objectContaining({
       recipients: [
         { email: "client1@example.com", userId: 7 },
         { email: "client2@example.com", userId: 8 },
@@ -149,7 +149,7 @@ describe("recommendation delivery service", () => {
         { delivery: expired, reason: "subscription_ineligible" },
       ],
     });
-    vi.mocked(sendRecommendationBccBatch).mockResolvedValue({
+    vi.mocked(sendRecommendationBatch).mockResolvedValue({
       provider: "zeptomail",
       attemptedProviders: ["zeptomail"],
       providerRequestId: "request-121",
@@ -166,7 +166,7 @@ describe("recommendation delivery service", () => {
         { id: 23, reason: "subscription_ineligible" },
       ],
     });
-    expect(sendRecommendationBccBatch).toHaveBeenCalledWith(expect.objectContaining({
+    expect(sendRecommendationBatch).toHaveBeenCalledWith(expect.objectContaining({
       recipients: [{ email: "eligible@example.com", userId: 31 }],
       providerBatchKey: "rec_msg:121:en:21:21:1",
     }));
@@ -193,7 +193,7 @@ describe("recommendation delivery service", () => {
         } as any,
       ])
       .mockResolvedValueOnce([]);
-    vi.mocked(sendRecommendationBccBatch).mockResolvedValue({
+    vi.mocked(sendRecommendationBatch).mockResolvedValue({
       provider: "zeptomail",
       attemptedProviders: ["zeptomail"],
       providerRequestId: "request-105",
@@ -244,7 +244,7 @@ describe("recommendation delivery service", () => {
         } as any,
       ])
       .mockResolvedValueOnce([]);
-    vi.mocked(sendRecommendationBccBatch).mockResolvedValue({
+    vi.mocked(sendRecommendationBatch).mockResolvedValue({
       provider: "zeptomail",
       attemptedProviders: ["zeptomail"],
       providerRequestId: "request-106",
@@ -283,7 +283,7 @@ describe("recommendation delivery service", () => {
         } as any,
       ])
       .mockResolvedValueOnce([]);
-    vi.mocked(sendRecommendationBccBatch).mockRejectedValue(Object.assign(
+    vi.mocked(sendRecommendationBatch).mockRejectedValue(Object.assign(
       new Error("Provider unavailable"),
       { category: "5xx", attemptedProviders: ["zeptomail"] },
     ));
@@ -349,7 +349,7 @@ describe("recommendation delivery service", () => {
 
     const result = await drainRecommendationDeliveryQueue({ source: "scheduled" });
 
-    expect(sendRecommendationBccBatch).not.toHaveBeenCalled();
+    expect(sendRecommendationBatch).not.toHaveBeenCalled();
     expect(db.markRecommendationDeliveryBatchFailed).toHaveBeenCalledWith(expect.objectContaining({
       ids: [3, 4],
       errorCategory: "missing_payload",

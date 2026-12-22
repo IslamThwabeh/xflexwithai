@@ -95,7 +95,9 @@ function emailProviderSignal() {
   return AbortSignal.timeout(EMAIL_PROVIDER_TIMEOUT_MS);
 }
 
-async function sendViaZeptoMail(input: SendEmailInput): Promise<ProviderSendResult> {
+// Only the personalized endpoint may receive multiple To entries. Never retry
+// this payload through the single-message endpoint, where To is shared.
+async function sendViaZeptoMail(input: SendEmailInput, batch?: Map<string, string>): Promise<ProviderSendResult> {
   const token = ENV.zeptoMailToken;
   const apiUrl = ENV.zeptoMailApiUrl;
   const from = ENV.emailFrom;
@@ -111,7 +113,15 @@ async function sendViaZeptoMail(input: SendEmailInput): Promise<ProviderSendResu
     : `Zoho-enczapikey ${rawToken}`;
 
   const clientReference = input.providerIdentity?.clientReference ?? crypto.randomUUID();
-  const res = await fetch(apiUrl, {
+  const endpoint = new URL(apiUrl);
+  if (batch) {
+    if (endpoint.protocol !== 'https:' || !/^\/v1\.1\/email\/?$/.test(endpoint.pathname) || input.bcc?.length || !batch.size) {
+      throw new Error('Invalid ZeptoMail batch configuration');
+    }
+    endpoint.pathname = '/v1.1/email/batch';
+  }
+  const res = await fetch(batch ? endpoint.href : apiUrl, {
+    ...(batch ? { redirect: 'error' as const } : {}),
     method: "POST",
     signal: emailProviderSignal(),
     headers: {
@@ -122,12 +132,17 @@ async function sendViaZeptoMail(input: SendEmailInput): Promise<ProviderSendResu
     },
     body: JSON.stringify({
       from: { address: from, name: fromName },
-      to: [{ email_address: { address: input.to } }],
+      to: batch
+        ? Array.from(batch, ([address, reference]) => ({
+            email_address: { address },
+            merge_info: { xflex_delivery_ref: reference },
+          }))
+        : [{ email_address: { address: input.to } }],
       ...(input.bcc?.length
         ? { bcc: input.bcc.map((address) => ({ email_address: { address } })) }
         : {}),
       subject: input.subject,
-      client_reference: clientReference,
+      client_reference: batch ? "{{xflex_delivery_ref}}" : clientReference,
       ...(input.providerIdentity?.idempotencyKey ? { idempotency_key: input.providerIdentity.idempotencyKey } : {}),
       textbody: input.text,
       htmlbody: input.html || input.text.replace(/\n/g, "<br/>"),
@@ -141,7 +156,8 @@ async function sendViaZeptoMail(input: SendEmailInput): Promise<ProviderSendResu
         category: 'unknown', attemptedProviders: ['zeptomail'], providerUsed: 'zeptomail',
       }), { duplicateSubmission: true });
     }
-    const trimmed = (body || "").trim();
+    // Provider errors may echo the full batch. Keep addresses out of shared diagnostics.
+    const trimmed = batch ? "" : (body || "").trim();
     const suffix = trimmed ? `: ${trimmed}` : "";
     throw Object.assign(new Error(`ZeptoMail failed (${res.status}${res.statusText ? ` ${res.statusText}` : ""})${suffix}`), { providerStatus: res.status });
   }
@@ -944,12 +960,8 @@ export async function sendStaffBccBatch(input: {
   }
 }
 
-/**
- * Sends one transactional recommendation email to the company mailbox with
- * clients hidden in BCC. ZeptoMail is deliberately required here because its
- * BCC contract and recipient ceiling are explicitly verified for this flow.
- */
-export async function sendRecommendationBccBatch(input: {
+/** One personalized message per student, plus one independent academy copy. */
+export async function sendRecommendationBatch(input: {
   recipients: BccBatchRecipient[];
   subject: string;
   text: string;
@@ -981,18 +993,18 @@ export async function sendRecommendationBccBatch(input: {
     attemptedProviders: [],
     providerUsed: null,
   });
-  if (!recipients.length) throw new EmailSendError("Recommendation BCC batch has no recipients", {
+  if (!recipients.length) throw new EmailSendError("Recommendation batch has no recipients", {
     category: "config",
     attemptedProviders: [],
     providerUsed: null,
   });
-  if (recipients.length > 50) throw new EmailSendError("Recommendation BCC batch exceeds the safe 50-recipient limit", {
+  if (recipients.length > 50) throw new EmailSendError("Recommendation batch exceeds the safe 50-recipient limit", {
     category: "config",
     attemptedProviders: [],
     providerUsed: null,
   });
   if (ENV.emailProvider !== "auto" && ENV.emailProvider !== "zeptomail") {
-    throw new EmailSendError("Recommendation BCC batches require ZeptoMail", {
+    throw new EmailSendError("Recommendation batches require ZeptoMail", {
       category: "config",
       attemptedProviders: [],
       providerUsed: null,
@@ -1011,7 +1023,7 @@ export async function sendRecommendationBccBatch(input: {
       else deliverable.push(recipient);
     }
   } catch (error) {
-    logger.warn("[EMAIL] Recommendation BCC permanent suppression check failed; continuing with send", {
+    logger.warn("[EMAIL] Recommendation permanent suppression check failed; continuing with send", {
       eventType: input.eventType,
       error: error instanceof Error ? error.message : String(error),
     });
@@ -1032,7 +1044,7 @@ export async function sendRecommendationBccBatch(input: {
         errorMessage: "Recipient is permanently suppressed",
         metadata: {
           ...(input.metadata || {}),
-          deliveryMode: "bcc_batch",
+          deliveryMode: "recipient_batch",
           providerBatchKey: input.providerBatchKey,
         },
       })));
@@ -1056,33 +1068,42 @@ export async function sendRecommendationBccBatch(input: {
   }
 
   try {
+    const references = new Map<string, string>();
+    references.set(companyTo, 'rec-copy:' + crypto.randomUUID());
+    for (const recipient of deliverable) references.set(recipient.email, 'rec:' + crypto.randomUUID());
     const providerResult = await sendViaZeptoMail({
       to: companyTo,
-      bcc: deliverable.map((recipient) => recipient.email),
       subject: input.subject,
       text: input.text,
       html: input.html,
       skipSupportForwarding: true,
-    });
-    const { logEmailDeliveryAttempts } = await import("../db");
-    await logEmailDeliveryAttempts(deliverable.map((recipient) => ({
-      recipientEmail: recipient.email,
-      recipientUserId: recipient.userId,
-      eventType: input.eventType,
-      templateId: input.templateId,
-      subject: input.subject,
-      status: "sent",
-      provider: "zeptomail",
-      providerRequestId: providerResult.requestId,
-      providerClientReference: providerResult.clientReference,
-      metadata: {
-        ...(input.metadata || {}),
-        deliveryMode: "bcc_batch",
-        providerBatchKey: input.providerBatchKey,
+    }, references);
+    const acceptedAt = new Date().toISOString();
+    // Once ZeptoMail accepts a batch, audit failures must never enqueue another send.
+    try {
+      const { logEmailDeliveryAttempts } = await import("../db");
+      await logEmailDeliveryAttempts(deliverable.map((recipient) => ({
+        recipientEmail: recipient.email,
+        recipientUserId: recipient.userId,
+        eventType: input.eventType,
+        templateId: input.templateId,
+        subject: input.subject,
+        status: "sent",
+        provider: "zeptomail",
         providerRequestId: providerResult.requestId,
-      },
-    })));
-    logger.info("[EMAIL] Recommendation BCC batch accepted", {
+        providerClientReference: references.get(recipient.email),
+        metadata: {
+          ...(input.metadata || {}),
+          deliveryMode: "recipient_batch",
+          providerBatchKey: input.providerBatchKey,
+          providerRequestId: providerResult.requestId,
+          acceptedAt,
+        },
+      })));
+    } catch {
+      logger.warn("[EMAIL] Could not record accepted recommendation batch", { providerBatchKey: input.providerBatchKey });
+    }
+    logger.info("[EMAIL] Recommendation batch accepted", {
       recipientCount: deliverable.length,
       skippedCount: skipped.length,
       providerBatchKey: input.providerBatchKey,
@@ -1111,14 +1132,14 @@ export async function sendRecommendationBccBatch(input: {
         errorMessage: error instanceof Error ? error.message : String(error),
         metadata: {
           ...(input.metadata || {}),
-          deliveryMode: "bcc_batch",
+          deliveryMode: "recipient_batch",
           providerBatchKey: input.providerBatchKey,
         },
       })));
     } catch {
       // The provider failure remains authoritative; audit logging is best-effort.
     }
-    logger.error("[EMAIL] Recommendation BCC batch failed", {
+    logger.error("[EMAIL] Recommendation batch failed", {
       recipientCount: deliverable.length,
       skippedCount: skipped.length,
       providerBatchKey: input.providerBatchKey,
