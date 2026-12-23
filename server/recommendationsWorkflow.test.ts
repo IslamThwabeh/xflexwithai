@@ -56,6 +56,7 @@ vi.mock("../backend/db", async () => {
     cancelRecommendationAlert: vi.fn().mockResolvedValue(undefined),
     clearUserInteraction: vi.fn().mockResolvedValue(undefined),
     listActiveRecommendationAlerts: vi.fn(),
+    listStudentRecommendationAlerts: vi.fn(),
     getOpenRecommendationMessagesFeed: vi.fn(),
     getRecommendationMessagesFeed: vi.fn().mockResolvedValue([]),
     getRecommendationThreadSummary: vi.fn().mockResolvedValue({ total: 0 }),
@@ -240,6 +241,19 @@ describe("recommendations workflow", () => {
 
     expect(getRecommendationMonthlyTradeReport).toHaveBeenCalledWith("2026-05", 123);
     expect(result).toMatchObject({ month: "2026-05" });
+  });
+
+  it("uses shared alert timing for subscribers only after checking access", async () => {
+    const caller = createAuthedCaller();
+    const alerts = vi.mocked(db.listStudentRecommendationAlerts);
+    alerts.mockResolvedValue([]);
+    getUserRecommendationsAccess.mockResolvedValue({ hasSubscription: false, canPublish: false } as any);
+    await expect(caller.recommendations.activeAlerts()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(alerts).not.toHaveBeenCalled();
+    getUserRecommendationsAccess.mockResolvedValue({ hasSubscription: true, canPublish: false } as any);
+    await caller.recommendations.activeAlerts();
+    expect(alerts).toHaveBeenCalledOnce();
+    expect(listActiveRecommendationAlerts).not.toHaveBeenCalled();
   });
 
   it("scopes analyst management feeds to the signed-in analyst", async () => {

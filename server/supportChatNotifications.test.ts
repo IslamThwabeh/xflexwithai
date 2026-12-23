@@ -19,7 +19,7 @@ vi.mock("../backend/db", async () => {
     recordSupportAiDecision: vi.fn().mockResolvedValue({ id: 1 }),
     createNotification: vi.fn().mockResolvedValue(undefined),
     enqueueEmailOutbox: vi.fn().mockResolvedValue(true),
-    enqueueSupportReplyDigestEmail: vi.fn().mockResolvedValue(true),
+    enqueueSupportReplyDigestEmail: vi.fn().mockResolvedValue(null),
     notifyStaffByEvent: vi.fn(),
   };
 });
@@ -140,7 +140,7 @@ describe("support chat staff notifications", () => {
     } as any));
     getUserById.mockResolvedValue(null);
     createNotification.mockResolvedValue(undefined as any);
-    enqueueSupportReplyDigestEmail.mockResolvedValue(true);
+    enqueueSupportReplyDigestEmail.mockResolvedValue(null);
     notifyStaffByEvent.mockResolvedValue(undefined as any);
   });
 

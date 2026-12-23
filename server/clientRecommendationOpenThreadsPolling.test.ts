@@ -30,6 +30,9 @@ describe("Client recommendation open-thread polling", () => {
 
   it("preserves reaction and mute invalidations plus active-alert cadence", () => {
     expect(source).toContain("utils.recommendations.openThreads.invalidate()");
-    expect(source).toContain("refetchInterval: 15_000");
+    expect(source).toContain("enabled: canRead && isPageVisible");
+    expect(source).toContain("query.state.data?.length ? 5_000 : 15_000");
+    expect(source).toContain("sessionRevision === lastRevision.current");
+    expect(source).toContain("[alert.id, alert.updatedAt]");
   });
 });

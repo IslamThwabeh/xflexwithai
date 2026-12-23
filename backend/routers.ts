@@ -679,11 +679,12 @@ function deferRecommendationEmailDrain(
   );
 }
 
-function deferSupportReplyEmailDrain(ctx: { defer?: (task: Promise<unknown>) => void }) {
+function deferSupportReplyEmailDrain(ctx: { defer?: (task: Promise<unknown>) => void }, outboxId?: number) {
   if (!ctx.defer) return;
   ctx.defer((async () => {
     await drainGenericEmailOutbox({
       limit: SUPPORT_REPLY_IMMEDIATE_DRAIN_LIMIT,
+      ...(outboxId ? { ids: [outboxId] } : {}),
       eventTypes: ["support_client_reply"],
     });
   })().catch((error) => {
@@ -4744,6 +4745,7 @@ export const appRouter = router({
 
     activeAlerts: protectedProcedure.query(async ({ ctx }) => {
       const access = await ensureRecommendationReadAccess(ctx);
+      if (!access.canPublish && !access.isAdmin) return db.listStudentRecommendationAlerts();
       return db.listActiveRecommendationAlerts(access.isAdmin ? undefined : ctx.user.id);
     }),
 
@@ -6256,7 +6258,7 @@ export const appRouter = router({
               replyContent: input.content,
               hasAttachment: Boolean(input.attachmentUrl),
             });
-            await db.enqueueSupportReplyDigestEmail({
+            const immediateId = await db.enqueueSupportReplyDigestEmail({
               conversationId: conv.id,
               messageId: msg.id,
               senderType: isAdmin ? 'admin' : 'support',
@@ -6275,7 +6277,7 @@ export const appRouter = router({
                 error: error instanceof Error ? error.message : String(error),
               });
             });
-            deferSupportReplyEmailDrain(ctx);
+            if (immediateId) deferSupportReplyEmailDrain(ctx, immediateId);
           }
         }
 
@@ -6334,7 +6336,7 @@ export const appRouter = router({
           clientName: targetUser.name,
           replyContent: input.content,
         });
-        await db.enqueueSupportReplyDigestEmail({
+        const immediateId = await db.enqueueSupportReplyDigestEmail({
           conversationId: conv.id,
           messageId: firstMessage.id,
           senderType: isAdmin ? 'admin' : 'support',
@@ -6353,7 +6355,7 @@ export const appRouter = router({
             error: error instanceof Error ? error.message : String(error),
           });
         });
-        deferSupportReplyEmailDrain(ctx);
+        if (immediateId) deferSupportReplyEmailDrain(ctx, immediateId);
 
         return { conversationId: conv.id, message: firstMessage };
       }),

@@ -6517,6 +6517,18 @@ export async function extendRecommendationAlertActivity(alertId: number, analyst
   return row;
 }
 
+// A subscriber follows the shared session. Keep staff notes, authors and
+// delivery diagnostics out of the student response and avoid writes on polls.
+export async function listStudentRecommendationAlerts() {
+  const db = await getDb();
+  if (!db) return [];
+  const { id, notifiedAt, unlockAt, expiresAt, updatedAt, status } = recommendationAlerts;
+  return db.select({ id, notifiedAt, unlockAt, expiresAt, updatedAt })
+    .from(recommendationAlerts)
+    .where(and(eq(status, "pending"), gt(expiresAt, new Date().toISOString())))
+    .orderBy(desc(notifiedAt), desc(id));
+}
+
 export async function listActiveRecommendationAlerts(analystUserId?: number): Promise<RecommendationAlert[]> {
   const db = await getDb();
   if (!db) return [];
@@ -7329,6 +7341,22 @@ export async function retryOrderKeyDelivery(row: NonNullable<Awaited<ReturnType<
   return result.length > 0;
 }
 
+export function isImmediateSupportReply(content: string): boolean {
+  if (/^\s*(?:\[(?:urgent|عاجل)\]|(?:urgent|عاجل)\s*[:：!])/i.test(content)) return true;
+  for (const link of content.match(/https:\/\/[^\s<>"']+/gi) ?? []) {
+    try {
+      const { hostname, pathname } = new URL(link);
+      if (pathname === "/") continue;
+      if (/(^|\.)zoom\.(us|com)$/.test(hostname)
+        || ["meet.google.com", "teams.microsoft.com", "teams.live.com"].includes(hostname)) return true;
+    } catch {
+      // Ignore malformed links and keep checking the rest of the message.
+    }
+  }
+  return false;
+}
+
+// Only a due email needs an immediate, targeted drain.
 export async function enqueueSupportReplyDigestEmail(input: {
   conversationId: number;
   messageId: number;
@@ -7345,13 +7373,14 @@ export async function enqueueSupportReplyDigestEmail(input: {
     replyContent: string;
     hasAttachment?: boolean;
   }) => { subject: string; text: string; html: string };
-}): Promise<boolean> {
+}): Promise<number | null> {
   const db = await getDb();
-  if (!db) return false;
+  if (!db) return null;
 
   const now = new Date();
   const nowIso = now.toISOString();
-  const nextAttemptAt = new Date(now.getTime() + SUPPORT_REPLY_DIGEST_DELAY_MS).toISOString();
+  const immediate = isImmediateSupportReply(input.replyContent);
+  const nextAttemptAt = immediate ? nowIso : new Date(now.getTime() + SUPPORT_REPLY_DIGEST_DELAY_MS).toISOString();
   const normalizedEmail = normalizeEmailAddress(input.recipientEmail);
 
   const candidates = await db.select().from(emailOutbox)
@@ -7392,7 +7421,7 @@ export async function enqueueSupportReplyDigestEmail(input: {
       hasAttachment: nextMessages.some((message: any) => Boolean(message?.hasAttachment)),
     });
 
-    await db.update(emailOutbox).set({
+    const [updated] = await db.update(emailOutbox).set({
       subject: supportEmail.subject,
       bodyText: supportEmail.text,
       bodyHtml: supportEmail.html,
@@ -7407,8 +7436,14 @@ export async function enqueueSupportReplyDigestEmail(input: {
       }),
       nextAttemptAt,
       updatedAt: nowIso,
-    }).where(and(eq(emailOutbox.id, existing.id), eq(emailOutbox.status, "pending")));
-    return false;
+    }).where(and(
+      eq(emailOutbox.id, existing.id),
+      eq(emailOutbox.status, "pending"),
+      eq(emailOutbox.nextAttemptAt, existing.nextAttemptAt),
+      eq(emailOutbox.metadataJson, existing.metadataJson!),
+    )).returning({ id: emailOutbox.id });
+    if (updated) return immediate ? updated.id : null;
+    // A concurrent writer or drain won. Queue just this reply below.
   }
 
   const replyContent = buildSupportReplyDigestBody([newMessage]);
@@ -7446,7 +7481,7 @@ export async function enqueueSupportReplyDigestEmail(input: {
   } satisfies InsertEmailOutbox)
     .onConflictDoNothing({ target: emailOutbox.dedupeKey })
     .returning({ id: emailOutbox.id });
-  return inserted.length > 0;
+  return immediate ? inserted[0]?.id ?? null : null;
 }
 
 export async function createEmailOutboxCampaign(input: {

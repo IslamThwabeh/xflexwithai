@@ -236,9 +236,21 @@ export default function Recommendations() {
     }
   );
   const { data: activeAlerts = [] } = trpc.recommendations.activeAlerts.useQuery(undefined, {
-    enabled: !!me && (me.hasSubscription || me.canPublish),
-    refetchInterval: 15_000,
+    enabled: canRead && isPageVisible,
+    refetchInterval: (query) => query.state.data?.length ? 5_000 : 15_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: "always",
   });
+
+  // Publishing updates the session after the message is saved. Fetch the
+  // full feed on a change, retaining the minute fallback for other edits.
+  const sessionRevision = activeAlerts.map(alert => [alert.id, alert.updatedAt].join(":")).join("|");
+  const lastRevision = useRef("");
+  useEffect(() => {
+    if (!canRead || !isPageVisible || sessionRevision === lastRevision.current) return;
+    lastRevision.current = sessionRevision;
+    void refetchOpenThreadFeed();
+  }, [canRead, isPageVisible, sessionRevision, refetchOpenThreadFeed]);
 
   const reactMutation = trpc.recommendations.react.useMutation({
     onSuccess: () => {
@@ -736,8 +748,8 @@ export default function Recommendations() {
             <AlertDescription className="space-y-2">
               <p>
                 {language === 'ar'
-                  ? 'تم إرسال تنبيه قصير لأن المحلل على وشك العودة برسائل جديدة. افتح القناة بعد حوالي دقيقة وتابع الرسائل داخل نفس الدردشة.'
-                  : 'A short alert was sent because the analyst is about to post again. Open the channel in about a minute and follow the next messages in this same chat.'}
+                  ? 'تابع هذه الصفحة. ستظهر التوصيات الجديدة هنا تلقائياً عند نشرها.'
+                  : 'Keep this page open. New recommendations will appear here automatically when published.'}
               </p>
               <div className="space-y-2">
                 {preparationAlerts.map((alert: any) => {

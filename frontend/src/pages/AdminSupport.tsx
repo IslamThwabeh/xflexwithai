@@ -302,7 +302,8 @@ export default function AdminSupport() {
     },
     {
       enabled: Boolean(selectedConvId && messageHistoryData && isPageVisible),
-      refetchInterval: isPageVisible ? 15_000 : false,
+      refetchInterval: isPageVisible ? 5_000 : false,
+      refetchIntervalInBackground: false,
       refetchOnWindowFocus: true,
     },
   );
@@ -1455,7 +1456,11 @@ export default function AdminSupport() {
                         disabled={uploading || replyMutation.isPending}
                       />
                     </div>
-                    {/* Textarea + send row */}
+                    <p className="mb-1 text-xs text-muted-foreground">
+                      {isRtl
+                        ? 'لإرسال البريد فوراً، ابدأ الرد بكلمة «عاجل:». روابط Zoom وGoogle Meet وTeams تُرسل فوراً تلقائياً.'
+                        : 'Start with “Urgent:” to email immediately. Zoom, Google Meet and Teams links qualify automatically.'}
+                    </p>
                     <div className="flex items-end gap-2">
                       <div className="flex-1 relative">
                         <textarea
