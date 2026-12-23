@@ -413,10 +413,18 @@ export default function AdminSupport() {
     onError: (err) => toast.error(err.message),
   });
 
+  const latestClientMessage = selectedMessages.find(m => m.senderType === "client" && !m.deletedAt);
   const suggestReplyMutation = trpc.supportChat.suggestReply.useMutation({
-    onSuccess: (data) => {
+    onMutate: () => ({ latest: selectedMessages[0]?.id, edited: latestClientMessage?.editedAt }),
+    onSuccess: (data, variables, snapshot) => {
+      if (selectedConvIdRef.current !== variables.conversationId) return;
+      if (reply || data.clientMessageId !== latestClientMessage?.id ||
+          snapshot?.latest !== selectedMessages[0]?.id || snapshot?.edited !== latestClientMessage?.editedAt) {
+        toast.info(isRtl ? 'تغيّرت المحادثة أو المسودة. راجع آخر رسالة.' : 'The chat or draft changed. Review the latest message.');
+        return;
+      }
       updateReplyDraft(data.suggestion);
-      toast.success(isRtl ? 'تم توليد اقتراح الرد' : 'AI suggestion generated');
+      toast.success(isRtl ? 'راجع المسودة قبل إرسالها' : 'Review the draft before sending');
     },
     onError: (err) => toast.error(err.message),
   });
@@ -1445,10 +1453,10 @@ export default function AdminSupport() {
                       </Button>
                       <Button
                         variant="ghost"
-                        size="icon"
-                        className="rounded-lg h-8 w-8 shrink-0 text-amber-500 hover:text-amber-600 hover:bg-amber-50"
+                        size="sm"
+                        className="gap-1 rounded-lg h-8 shrink-0 text-amber-800 bg-amber-50 hover:bg-amber-100"
                         onClick={() => suggestReplyMutation.mutate({ conversationId: selectedConvId! })}
-                        disabled={suggestReplyMutation.isPending}
+                        disabled={suggestReplyMutation.isPending || !latestClientMessage || !!reply || replyMutation.isPending}
                         title={isRtl ? 'اقتراح رد بالذكاء الاصطناعي' : 'AI Suggest Reply'}
                       >
                         {suggestReplyMutation.isPending ? (
@@ -1456,6 +1464,7 @@ export default function AdminSupport() {
                         ) : (
                           <Sparkles className="h-4 w-4" />
                         )}
+                        {isRtl ? 'مسودة ذكية' : 'Draft reply'}
                       </Button>
                       <VoiceRecorder
                         onRecordingComplete={handleVoiceRecording}

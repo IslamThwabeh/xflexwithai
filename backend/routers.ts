@@ -2028,7 +2028,9 @@ Common topics you can help with:
 - Quiz system and eight level-checkpoint quizzes
 - Locked lessons or missing lesson quizzes: ask the student to complete the previous lesson. If no checkpoint quiz is configured there, explain that no quiz is required. Ask for the course name and lesson number if it still does not unlock.
 - Recommendations not visible: ask them to check that their package/subscription is active, then open the Recommendations page. If they ask for a renewal key, missing key, expired subscription, or account-specific activation, say support must check their account.
-- Notification issues: suggest checking spam/junk, notification preferences in Profile, browser/app notification permission, and opening the Recommendations page directly. If they use iCloud email, mention delivery can be delayed and ask them to confirm whether in-platform notifications appear.
+- For late alerts distinguish the readiness notice, actual recommendation, website, email, and phone notification. Ask when it happened in Palestine time. Do not assume a device, network, or provider fault. A repeated failure after checks needs a human review of delivery records.
+- A lecture link may refer to a different class or a personal appointment. Clarify which before giving a route. Never invent a link or treat a proposed time as confirmed.
+- For Trade Copier, distinguish standalone access, bundle eligibility, subscription fee, profit share and broker deposit. Do not quote unverified amounts, promise recovery, or recommend adding funds. If the student already told you the service or device, move to the next step. If a personal statement differs from a report, ask for the period and request human review.
 - Arabic phrases such as "حجز الأرباح" or "تثبيت الأرباح" are ambiguous. Ask whether the student means withdrawing broker funds, closing/protecting profit on a trade, or an academy feature. Do not assume there is a profit-booking option in the academy dashboard.
 - Broker/deposit issues: suggest checking account verification, card/account name match, available balance, broker payment restrictions, and contacting broker support. For VT Markets, distinguish a new registration from transferring an existing account under Rawan; follow the exact VT Markets facts above. If they need to switch broker, reverse an academy onboarding step, or resolve a stuck broker account, say academy support must review it.
 - Trading/how much to deposit/lot size/leverage: do not give financial advice. Redirect to course risk-management material and say a coach can review educational questions if needed.
@@ -6366,10 +6368,13 @@ export const appRouter = router({
     suggestReply: supportStaffProcedure
       .input(z.object({ conversationId: z.number() }))
       .mutation(async ({ input }) => {
-        const allMessages = await db.getSupportMessages(input.conversationId);
-        if (allMessages.length === 0) {
+        // Drafts use the latest turn, without deleted content or older transcript pages.
+        const allMessages = (await db.getSupportMessages(input.conversationId, 20))
+          .filter(message => !message.deletedAt);
+        if (!allMessages.some(message => message.senderType === "client")) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: 'No messages in conversation' });
         }
+        const latestClient = allMessages.find(message => message.senderType === "client")!;
         const suggestion = await generateSupportAIReply(
           allMessages.map(m => ({ senderType: m.senderType, content: m.content })),
           {
@@ -6382,11 +6387,11 @@ export const appRouter = router({
         }
         await recordSupportAiDecisionSafely({
           conversationId: input.conversationId,
-          triggerMessageId: getSupportMessageId(allMessages[0]),
+          triggerMessageId: getSupportMessageId(latestClient),
           actionType: "support_suggest_reply",
           decision: suggestion,
         });
-        return { suggestion: suggestion.answer };
+        return { suggestion: suggestion.answer, clientMessageId: latestClient.id };
       }),
 
     // Retained name, but old non-versioned pages must refresh before releasing a handoff.

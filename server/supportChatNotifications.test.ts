@@ -144,6 +144,28 @@ describe("support chat staff notifications", () => {
     notifyStaffByEvent.mockResolvedValue(undefined as any);
   });
 
+  it("prepares a staff draft without contacting a provider, replying or releasing a hold", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    getSupportMessages.mockResolvedValue([
+      { id: 15, senderType: "client", content: "Removed question", deletedAt: "2026-12-01" },
+      { id: 14, senderType: "client", content: "التوصية وصلت متأخرة بالبريد" },
+    ] as any);
+    try {
+      const result = await createSupportStaffCaller().supportChat.suggestReply({ conversationId: 10 });
+      expect(result.clientMessageId).toBe(14);
+      expect(result.suggestion).toContain("/recommendations");
+      expect(getSupportMessages).toHaveBeenCalledWith(10, 20);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(createSupportMessage).not.toHaveBeenCalled();
+      expect(setNeedsHuman).not.toHaveBeenCalled();
+      expect(enqueueSupportReplyDigestEmail).not.toHaveBeenCalled();
+      expect(recordSupportAiDecision).toHaveBeenCalledWith(expect.objectContaining({
+        triggerMessageId: 14, actionType: "support_suggest_reply",
+      }));
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("queues a digest email for a human reply even when the client is currently online", async () => {
     const caller = createSupportStaffCaller();
     getSupportConversation.mockResolvedValue({

@@ -129,3 +129,34 @@ describe("reviewed support guidance", () => {
     ).toBeNull();
   });
 });
+
+describe("recurring customer questions", () => {
+  it.each([
+    ["التوصية ما وصلت على البريد", "recommendation_delivery_timing", false],
+    ["My recommendation email was late", "recommendation_delivery_timing", false],
+    ["جربت ولسا التوصيات بتتأخر", "recommendation_delivery_timing", true],
+    ["بدي اشترك في التوصيات لأول مرة", "recommendation_first_steps", false],
+    ["How can I subscribe to recommendations?", "recommendation_first_steps", false],
+    ["وين رابط المحاضرة", "class_link_or_call", false],
+    ["Where is the class link for the Live Package?", "class_link_or_call", false],
+    ["المكالمة موعدها هسا والرابط مش راضي يفتح", "scheduled_call_join_problem", true],
+    ["I am waiting for my Zoom appointment", "scheduled_call_join_problem", true],
+    ["الليكس بطل يعطي صفقات اكم مرة", "deterministic_lexai_analysis_review", true],
+    ["بكم الناسخ لحاله", "copier_access_path", true],
+    ["How do I join the copier?", "copier_access_path", false],
+    ["كيف بشوف نتائج ناسخ الصفقات", "copier_performance_scope", false],
+  ] as const)("routes %s", (content, validationIssue, needsHuman) => {
+    const result = getSupportGuidance([message(content)],content);
+    expect(result).toMatchObject({ validationIssue, needsHuman });
+    expect(result?.answer).not.toMatch(/https?:|₪|\d{3}|مضمون/);
+  });
+  it("uses the previous delivery report to stop repeating the first step", () => {
+    const text = "التوصيات بتتأخر";
+    const result = getSupportGuidance([message(text),message("ما وصل البريد")], text);
+    expect(result?.needsHuman).toBe(true);
+    expect(result?.answer).toContain("فلسطين");
+  });
+  it.each(["refund for the standalone copier", "بدي اغير ايميل التوصيات", "نتائج الناسخ بحسابي غلط", "مشكلة دفع اشتراك الناسخ", "نسيت كلمة مرور الناسخ"])("preserves review routes for %s", text => {
+    expect(getSupportGuidance([message(text)],text)).toBeNull();
+  });
+});
