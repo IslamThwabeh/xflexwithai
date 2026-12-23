@@ -80,3 +80,9 @@ The pre-change investigation's 6,240 burst-recipient rows are a review populatio
 - The fixture measured six additional logical row changes for a first eligible message plus queue creation and four for a coalesced eligible message. These exclude the original message write, dashboard writes, index amplification and real D1 billing; observe production storage and write headroom before expansion.
 
 The local checkpoint above preceded the production release and used no real email or production mutation. Private evidence is under `output/email-credit-investigation-2026-11-28/`; browser artifacts are under `output/playwright/support-email-safety/`. Release metadata, migration verification, read-only operational checks and pilot control evidence are preserved privately under `output/support-email-release-2026-11-28/`. Do not redeploy a pre-ledger worker after activation; use the compatible rollback mode and preserve additive schema, messages and delivery history.
+
+## December 23, 2026 · Time-sensitive replies to students
+
+An authorized staff reply starting with `عاجل:` or `Urgent:`, or containing a supported HTTPS Zoom, Google Meet or Teams link, is eligible for an immediate send attempt. Pending replies in the same conversation are grouped with it when possible. The background task targets that outbox record. Ordinary replies retain their 60-second grouping window and scheduled processing. A send attempt does not guarantee a delivery time.
+
+This applies to staff-to-student reply emails, including a staff-initiated conversation. The separate staff notification controls, suppression policy and human ownership rules are unchanged. For the new staff draft workflow see [support AI improvements](support-ai-improvements.md).

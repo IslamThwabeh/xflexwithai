@@ -58,3 +58,11 @@ For a code rollback, keep the additive columns, audit rows and integrity trigger
 ## العربية
 
 تبقى مهلة التنبيه الحالية دقيقة واحدة دون تأخير إضافي. تُلزم التوصية الجديدة بالدخول ووقف الخسارة والهدف الأول، ويُمنع حذف الرسائل المنشورة أو تغيير أصلها. الإلغاء متاح فقط لأمر معلّق يؤكد المدير عدم تفعيله ولم تُنشر له أي متابعة. تبقى التوصية والإلغاء في السجل، وتُحفظ الإشعارات والبريد معًا. الإغلاق المبكر تعليمات للعميل، ثم تُسجّل النتيجة الفعلية دون محو ربح أو خسارة. تصحيح النتائج للإدارة الكاملة فقط مع السبب وسجل القيم السابقة واللاحقة. يُحافظ على عزل المديرين، ولا تُكشف هوياتهم للعملاء أو لبعضهم. لا إصلاح أو استعادة للحذف التاريخي ضمن هذا الإصدار.
+
+## December 23, 2026 · Delivery recovery and visible updates
+
+The personalized sender uses manual redirect handling in Workers and rejects non-success responses including redirects. Check the per-recipient provider events for a normal publication. Never replay an expired recommendation to test delivery.
+
+Eligible students receive active session timings only. No analyst identity, notes or delivery diagnostics appear in the student alert query. The page refreshes the feed on an observed publication revision and retains the one-minute fallback. The open-root query uses the existing expression index with legacy NULL status treated as open. Production comparison returned the same ordered 28 roots with 29 rows read instead of 984 for the root lookup alone.
+
+Visible alert checks and open support conversations can refresh after five seconds, then use a 15-second sustained interval and 20 seconds when quiet. The scheduler saves time from quiet intervals for short bursts. Hidden pages stop the timer. Initial loads, visibility changes, actual posts, user actions and retries can generate separate requests. This bounds the average timer rate, without imposing an absolute cap on database activity. Measure D1 rows and query frequency separately from the UI refresh rate.

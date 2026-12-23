@@ -1,6 +1,6 @@
 # Support AI reliability and usage improvements
 
-Status: deployed to production on 2026-11-29 following the owner’s explicit push/deployment approval. Preserve the deployed support-control and email-ledger releases. No historical messages or usage rows are deleted or rewritten.
+The [December 23 update](#december-23-2026--staff-drafts-and-recurring-questions) extends the November 29 release. It preserves human control, the email ledger and historical messages and usage records.
 
 ## Scope and acceptance
 
@@ -47,3 +47,15 @@ Production verification passed 25 Worker-stage checks, 73 final health/auth/priv
 ## Cost finding saved with this release
 
 The November 1–28 snapshot’s corrected standard-rate estimate was $1.3665731 across all recorded AI features, including $0.087006 for support. Repricing the same token totals for Luna gives approximately $0.1183448–$0.137360375 overall and $0.0591805–$0.072505 for support: about 90–91% and 17–32% lower respectively. The range compares ordinary uncached input with all input charged as cache writes, excludes cache-read discounts on both sides, and assumes the same input/output volume. This is a pricing scenario, not a provider invoice, complete-month forecast or measured production saving. Prompt size, output length, routing and cache behavior can change actual cost. Correcting the old GPT-4o price is separate from switching models.
+
+## December 23, 2026 · Staff drafts and recurring questions
+
+The staff composer now labels the existing suggestion action **Draft reply / مسودة ذكية**. It uses the latest 20 messages, removes deleted content, and associates the decision with the latest customer message. A suggestion can only fill an empty draft in the same conversation. The interface checks for a newer message, an edited customer question or staff typing during generation. A staff member reviews the draft and chooses whether to send it.
+
+Human control stays in place. Staff may request a draft during a hold. When a case is resolved and future automation is appropriate, the existing **Resolve and enable AI** action is available. A closed conversation can still be on hold. A passive message check no longer reopens it. The deployment leaves existing assignments, holds, scheduled returns and sensitive review routes in place.
+
+The same Arabic and English guidance helps eligible automatic replies and requested drafts. It distinguishes preparation alerts from published recommendations and email from website timing. It addresses first subscriptions, lecture links, failed appointments, copier access versus performance, and repeated LexAI no-entry reports. It avoids invented prices and links, device blame, and promises of returns or recovery. Matched guidance can run locally without a model request. Unmatched questions use the existing provider path.
+
+The review used synthetic provider fixtures and isolated browser checks. No live quality or workload improvement is inferred from those tests. For follow-up, compare distinct conversations, student turns during human holds, local and provider-generated replies, staff draft requests, repeat contacts and staff replies per comparable case. Exclude automatic closures. A generated draft does not establish that staff used it. Inspect sensitive escalation mistakes separately.
+
+See [recommendation delivery](recommendation-integrity.md) for the related refresh and delivery changes and [support email safety](support-email-safety.md) for urgent emails.
