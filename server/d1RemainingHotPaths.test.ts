@@ -256,10 +256,10 @@ describe("remaining D1 hot-path safeguards", () => {
     expect(readSource("../frontend/src/pages/AdminNotifications.tsx"))
       .toContain("refetchInterval: 120_000");
     expect(readSource("../frontend/src/pages/AdminSupport.tsx"))
-      .toContain("refetchInterval: isPageVisible ? 15_000 : false");
+      .toMatch(/useBudgetedPoll\(\s*Boolean\([^)]*isPageVisible[^)]*\),[\s\S]*?changesQuery\.refetch/);
     expect(readSource("../frontend/src/pages/AdminSupport.tsx"))
       .toContain("refetchInterval: isPageVisible && !hasActiveInboxSearch ? 60_000 : false");
     expect(readSource("../frontend/src/pages/SupportChat.tsx"))
-      .toContain("refetchInterval: isPageVisible ? 15_000 : false");
+      .toMatch(/useBudgetedPoll\(\s*Boolean\([^)]*isPageVisible[^)]*\),[\s\S]*?changesQuery\.refetch/);
   });
 });

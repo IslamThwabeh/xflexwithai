@@ -1,3 +1,4 @@
+import { recentChatActivity, useBudgetedPoll } from "@/hooks/useBudgetedPoll";
 import ClientLayout from "@/components/ClientLayout";
 import SupportBugReportsPanel from "@/components/SupportBugReportsPanel";
 import SupportMessageContent from '@/components/SupportMessageContent';
@@ -124,10 +125,16 @@ export default function SupportChat() {
     changeCursor ?? { afterMessageId: 0, changedAfter: new Date(0).toISOString() },
     {
       enabled: Boolean(isChatTab && isPageVisible && data?.conversation?.id && changeCursor),
-      refetchInterval: isPageVisible ? 5_000 : false,
+      refetchInterval: false,
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: true,
     },
+  );
+
+  useBudgetedPoll(
+    Boolean(isChatTab && isPageVisible && data?.conversation?.id && changeCursor),
+    recentChatActivity(historyMessages.slice(0, 1)) || recentChatActivity(liveMessages),
+    changesQuery.refetch,
   );
   const initialConversation = data?.conversation;
   const changedConversation = changesQuery.data?.conversation;

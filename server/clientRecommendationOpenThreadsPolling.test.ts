@@ -28,10 +28,10 @@ describe("Client recommendation open-thread polling", () => {
     expect(source).toContain("void refetchOpenThreadFeed()");
   });
 
-  it("preserves reaction and mute invalidations plus active-alert cadence", () => {
+  it("preserves mutation invalidation and budgets alert refreshes", () => {
     expect(source).toContain("utils.recommendations.openThreads.invalidate()");
     expect(source).toContain("enabled: canRead && isPageVisible");
-    expect(source).toContain("query.state.data?.length ? 5_000 : 15_000");
+    expect(source).toContain("useBudgetedPoll(canRead && isPageVisible, activeAlerts.length > 0, refetchAlerts)");
     expect(source).toContain("sessionRevision === lastRevision.current");
     expect(source).toContain("[alert.id, alert.updatedAt]");
   });

@@ -5797,7 +5797,9 @@ export const appRouter = router({
       }))
       .query(async ({ ctx, input }) => {
         if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
-        const conv = await db.getOrCreateSupportConversation(ctx.user.id);
+        // Passive refresh must never reopen a resolved case or start a new one.
+        const conv = await db.findSupportConversationForUser(ctx.user.id);
+        if (!conv) throw new TRPCError({ code: "NOT_FOUND" });
         const messages = await db.getSupportMessageChanges({
           conversationId: conv.id,
           afterMessageId: input.afterMessageId,

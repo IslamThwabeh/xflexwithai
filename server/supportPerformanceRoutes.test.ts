@@ -8,6 +8,7 @@ vi.mock("../backend/db", async () => {
     getAdminByEmail: vi.fn(),
     getSupportInboxPage: vi.fn(),
     getOrCreateSupportConversation: vi.fn(),
+    findSupportConversationForUser: vi.fn(),
     getSupportConversation: vi.fn(),
     getUserById: vi.fn(),
     markClientMessagesRead: vi.fn(),
@@ -74,6 +75,7 @@ describe("support performance routes", () => {
       status: "open",
       needsHuman: false,
     } as any);
+    vi.mocked(db.findSupportConversationForUser).mockResolvedValue({ id: 12, userId: 44, status: "open" } as any);
     vi.mocked(db.getSupportConversation).mockResolvedValue({
       id: 12,
       userId: 44,
@@ -127,7 +129,7 @@ describe("support performance routes", () => {
   });
 
   it('does not expose internal AI-control actor metadata in student polling', async () => {
-    vi.mocked(db.getOrCreateSupportConversation).mockResolvedValue({ id: 12, userId: 44, status: 'open', needsHuman: true,
+    vi.mocked(db.findSupportConversationForUser).mockResolvedValue({ id: 12, userId: 44, status: 'open', needsHuman: true,
       aiStateVersion: 5, aiChangedById: 456, aiChangedByType: 'support', aiChangedAt: '2026-11-28T12:00:00Z' } as any);
     vi.mocked(db.getSupportMessageChanges).mockResolvedValue([]);
     const result = await createStudentCaller().supportChat.myMessageChanges({ afterMessageId: 0, changedAfter: '2026-11-28T12:00:00.000Z' });
@@ -148,6 +150,17 @@ describe("support performance routes", () => {
       limit: 50,
       cursor,
     });
+  });
+
+  it("leaves closed conversations closed on automatic refresh", async () => {
+    vi.mocked(db.findSupportConversationForUser).mockResolvedValue({ id: 12, status: "closed" } as any);
+    vi.mocked(db.getSupportMessageChanges).mockResolvedValue([]);
+    const result = await createStudentCaller().supportChat.myMessageChanges({
+      afterMessageId: 551, changedAfter: "2026-06-20T10:00:00.000Z",
+    });
+    expect(result.conversation.status).toBe("closed");
+    expect(db.getOrCreateSupportConversation).not.toHaveBeenCalled();
+    expect(db.markClientMessagesRead).not.toHaveBeenCalled();
   });
 
   it("polls only student message changes and marks a new staff reply as read", async () => {

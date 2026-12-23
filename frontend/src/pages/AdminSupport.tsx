@@ -1,3 +1,4 @@
+import { recentChatActivity, useBudgetedPoll } from "@/hooks/useBudgetedPoll";
 import AdminClientProfileSheet from "@/components/admin/AdminClientProfileSheet";
 import SupportAiControls from "@/components/admin/SupportAiControls";
 import SupportMessageContent from '@/components/SupportMessageContent';
@@ -302,12 +303,17 @@ export default function AdminSupport() {
     },
     {
       enabled: Boolean(selectedConvId && messageHistoryData && isPageVisible),
-      refetchInterval: isPageVisible ? 5_000 : false,
+      refetchInterval: false,
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: true,
     },
   );
 
+  useBudgetedPoll(
+    Boolean(selectedConvId && messageHistoryData && isPageVisible),
+    recentChatActivity(historyMessages.slice(0, 1)) || recentChatActivity(liveMessages),
+    changesQuery.refetch,
+  );
   useEffect(() => {
     const wasVisible = wasPageVisibleRef.current;
     wasPageVisibleRef.current = isPageVisible;

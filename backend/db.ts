@@ -9545,10 +9545,8 @@ export async function getOpenRecommendationMessagesFeed(userId: number, analystU
   const conditions: SQL[] = [
     isNull(recommendationMessages.parentId),
     eq(recommendationMessages.type, "recommendation"),
-    or(
-      isNull(recommendationMessages.threadStatus),
-      ne(recommendationMessages.threadStatus, "closed"),
-    ) as SQL,
+    // Match the existing open-roots expression index, including legacy NULLs.
+    sql`COALESCE(${recommendationMessages.threadStatus}, 'open') = 'open'`,
   ];
   if (analystUserId !== undefined) {
     conditions.push(eq(recommendationMessages.userId, analystUserId));
@@ -15387,7 +15385,7 @@ export function sortSupportConversationSummaries<T extends SupportConversationLi
   });
 }
 
-export async function getOrCreateSupportConversation(userId: number): Promise<SupportConversation> {
+export async function findSupportConversationForUser(userId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
@@ -15397,6 +15395,13 @@ export async function getOrCreateSupportConversation(userId: number): Promise<Su
     .orderBy(desc(supportConversations.id))
     .limit(1);
 
+  return existing;
+}
+
+export async function getOrCreateSupportConversation(userId: number): Promise<SupportConversation> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const existing = await findSupportConversationForUser(userId);
   if (existing) {
     // If closed, silently reopen it so all history is preserved in one thread
     if (existing.status === "closed") {

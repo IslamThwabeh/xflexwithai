@@ -1,3 +1,4 @@
+import { useBudgetedPoll } from "@/hooks/useBudgetedPoll";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEngagementTracker } from "@/_core/hooks/useEngagementTracker";
 import { trpc } from "@/lib/trpc";
@@ -235,21 +236,25 @@ export default function Recommendations() {
       placeholderData: keepPreviousData,
     }
   );
-  const { data: activeAlerts = [] } = trpc.recommendations.activeAlerts.useQuery(undefined, {
+  const { data: activeAlerts = [], refetch: refetchAlerts } = trpc.recommendations.activeAlerts.useQuery(undefined, {
     enabled: canRead && isPageVisible,
-    refetchInterval: (query) => query.state.data?.length ? 5_000 : 15_000,
+    refetchInterval: false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: "always",
   });
 
+  useBudgetedPoll(canRead && isPageVisible, activeAlerts.length > 0, refetchAlerts);
+
   // Publishing updates the session after the message is saved. Fetch the
   // full feed on a change, retaining the minute fallback for other edits.
-  const sessionRevision = activeAlerts.map(alert => [alert.id, alert.updatedAt].join(":")).join("|");
+  const sessionRevision = activeAlerts
+    .filter(alert => alert.updatedAt !== alert.notifiedAt)
+    .map(alert => [alert.id, alert.updatedAt].join(":")).join("|");
   const lastRevision = useRef("");
   useEffect(() => {
     if (!canRead || !isPageVisible || sessionRevision === lastRevision.current) return;
     lastRevision.current = sessionRevision;
-    void refetchOpenThreadFeed();
+    if (sessionRevision) void refetchOpenThreadFeed();
   }, [canRead, isPageVisible, sessionRevision, refetchOpenThreadFeed]);
 
   const reactMutation = trpc.recommendations.react.useMutation({
