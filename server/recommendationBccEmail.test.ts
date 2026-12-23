@@ -48,7 +48,7 @@ describe("personalized recommendation email", () => {
     const request = JSON.parse(String(fetchMock.mock.calls[0][1].body));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("https://zepto.test/v1.1/email/batch");
-    expect(fetchMock.mock.calls[0][1].redirect).toBe("error");
+    expect(fetchMock.mock.calls[0][1].redirect).toBe("manual");
     expect(request.client_reference).toBe("{{xflex_delivery_ref}}");
     expect(request.bcc).toBeUndefined();
     expect(request.cc).toBeUndefined();
@@ -72,6 +72,18 @@ describe("personalized recommendation email", () => {
     subject: "Test", text: "Test", eventType: "recommendation_alert",
     templateId: "recommendation_alert", providerBatchKey: "test",
   };
+
+  it("rejects a redirect without following it or recording the batch as accepted", async () => {
+    const send = vi.fn().mockResolvedValue(new Response(null, {
+      status: 307, headers: { Location: "https://zepto.test/v1.1/email" },
+    }));
+    vi.stubGlobal("fetch", send);
+    await expect(sendRecommendationBatch(batch)).rejects.toThrow("307");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][1].redirect).toBe("manual");
+    expect(vi.mocked(db.logEmailDeliveryAttempts).mock.calls.flatMap(([rows]) =>
+      rows.map(row => row.status))).toEqual(["failed", "failed"]);
+  });
 
   it("never falls back to a shared To request on an unsupported URL or provider failure", async () => {
     const send = vi.fn().mockResolvedValue(new Response("rejected", {status: 400}));

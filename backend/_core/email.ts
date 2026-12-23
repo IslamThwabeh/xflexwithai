@@ -121,7 +121,9 @@ async function sendViaZeptoMail(input: SendEmailInput, batch?: Map<string, strin
     endpoint.pathname = '/v1.1/email/batch';
   }
   const res = await fetch(batch ? endpoint.href : apiUrl, {
-    ...(batch ? { redirect: 'error' as const } : {}),
+    // This Worker supports manual redirects. The !res.ok check below rejects
+    // every 3xx without forwarding the batch or its authorization header.
+    ...(batch ? { redirect: 'manual' as const } : {}),
     method: "POST",
     signal: emailProviderSignal(),
     headers: {
