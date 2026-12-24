@@ -5577,11 +5577,14 @@ export const appRouter = router({
       }),
 
     usageReport: lexaiSupportProcedure
-      .input(z.object({ days: z.number().int().min(1).max(365).optional(), scope: z.enum(['lexai','support_chat','all']).optional(), period: z.enum(['rolling','month']).optional() }).optional())
+      .input(z.object({ days: z.number().int().min(1).max(365).optional(), userId: z.number().int().positive().optional(), scope: z.enum(['lexai','support_chat','all']).optional(), period: z.enum(['rolling','month']).optional() }).optional())
       .query(async ({ ctx, input }) => {
         const scope=input?.scope ?? 'lexai';
         if (scope !== 'lexai' && !ctx.admin) throw new TRPCError({code:'FORBIDDEN',message:'Admin access required for academy-wide usage'});
-        return db.getOpenAiUsageReport(input?.days ?? 7, { featureName: scope === 'all' ? null : scope, period: input?.period });
+        return db.getOpenAiUsageReport(input?.days ?? 7, {
+          featureName: scope === 'all' ? null : scope, period: input?.period,
+          ...(input?.userId && scope === 'lexai' ? { userId: input.userId } : {}),
+        });
       }),
 
     addNote: lexaiSupportProcedure

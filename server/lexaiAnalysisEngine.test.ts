@@ -106,6 +106,16 @@ describe("LexAI end-to-end operation lifecycle with an offline provider", () => 
       parentRequestKey: parent.requestKey,
     };
     await runLexaiAnalysis(deps(), "h4", h4);
+    const context = JSON.parse(
+      vi.mocked(analyzeLexai).mock.calls.at(-1)![0].previousAnalysis!
+    );
+    expect(context).toEqual({
+      instrument: "USDCAD",
+      timeframe: "M15",
+      outcome: "conditional_setup",
+      reason: "confirmation",
+      side: "buy",
+    });
     expect(analyzeLexai).toHaveBeenLastCalledWith(
       expect.objectContaining({
         flow: "h4",
@@ -126,6 +136,42 @@ describe("LexAI end-to-end operation lifecycle with an offline provider", () => 
         requestKey: crypto.randomUUID(),
       })
     ).rejects.toMatchObject({ code: "parent" });
+  });
+  it("persists only a diagnostic code and never bills or resends a rejected response", async () => {
+    const payload = input();
+    vi.mocked(analyzeLexai).mockRejectedValueOnce(
+      new LexaiAnalysisError("invalid_output", false, "invalid_json")
+    );
+    for (let i = 0; i < 2; i++)
+      await expect(
+        runLexaiAnalysis(deps(), "m15", payload)
+      ).rejects.toMatchObject({ code: "failed" });
+    expect(analyzeLexai).toHaveBeenCalledTimes(1);
+    expect(bucket.get).toHaveBeenCalledTimes(1);
+    expect(await readLexaiRequest(db, 42, payload.requestKey)).toMatchObject({
+      state: "failed",
+      error_code: "invalid_output:invalid_json",
+      assistant_message_id: null,
+      user_message_id: null,
+    });
+    expect(
+      await db
+        .prepare("SELECT messagesUsed FROM lexaiSubscriptions WHERE id=1")
+        .first("messagesUsed")
+    ).toBe(7);
+  });
+  it("rejects an H4 parent from a different subscription before accessing the chart", async () => {
+    const payload = input();
+    await runLexaiAnalysis(deps(), "m15", payload);
+    await expect(
+      runLexaiAnalysis({ ...deps(), subscriptionId: 99 }, "h4", {
+        ...input(),
+        sessionKey: payload.sessionKey,
+        parentRequestKey: payload.requestKey,
+      })
+    ).rejects.toMatchObject({ code: "parent" });
+    expect(analyzeLexai).toHaveBeenCalledTimes(1);
+    expect(bucket.get).toHaveBeenCalledTimes(1);
   });
   it("does not reuse an old M15 context for a new H4 analysis", async () => {
     const payload = input();

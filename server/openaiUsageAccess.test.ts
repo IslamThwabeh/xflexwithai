@@ -62,3 +62,16 @@ describe("AI usage scope access", () => {
     expect(db.getOpenAiUsageReport).not.toHaveBeenCalled();
   });
 });
+it("supports explicit student filtering without extending staff scope", async () => {
+  await caller().lexaiSupport.usageReport({ scope: "lexai", userId: 77 });
+  expect(db.getOpenAiUsageReport).toHaveBeenCalledWith(
+    7,
+    expect.objectContaining({ featureName: "lexai", userId: 77 })
+  );
+  await expect(
+    caller().lexaiSupport.usageReport({ scope: "support_chat", userId: 77 })
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(
+    caller().lexaiSupport.usageReport({ userId: 0 })
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+});

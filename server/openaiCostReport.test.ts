@@ -141,3 +141,60 @@ describe("usage estimates and month scope on SQLite/D1", () => {
     ).toBe("2026-10-31T22:00:00.000Z");
   });
 });
+it("separates high/low student costs, includes priced responses and isolates every aggregate", async () => {
+  for (const [userId, detail, price] of [
+    [41, "high", 0.000465],
+    [41, "low", 0.000233],
+    [42, "high", 0.001],
+  ] as const)
+    await recordOpenAiUsageEvent({
+      userId,
+      featureName: "lexai",
+      requestMode: "vision",
+      imageDetail: detail,
+      model: "gpt-6-luna",
+      pricingVersion: OPENAI_PRICING_VERSION,
+      estimatedCostUsd: price,
+      success: true,
+    });
+  await recordOpenAiUsageEvent({
+    userId: 41,
+    featureName: "lexai",
+    model: "missing",
+    success: true,
+  });
+  await recordOpenAiUsageEvent({
+    userId: 41,
+    featureName: "support_chat",
+    model: "gpt-6-luna",
+    pricingVersion: OPENAI_PRICING_VERSION,
+    estimatedCostUsd: 1,
+    success: true,
+  });
+  const report = await getOpenAiUsageReport(7, {
+    featureName: "lexai",
+    userId: 41,
+  });
+  expect(report.byUser).toHaveLength(1);
+  expect(report.byUser[0]).toMatchObject({
+    userId: 41,
+    highImages: 1,
+    lowImages: 1,
+    pricedCalls: 2,
+    totalCalls: 3,
+  });
+  for (const row of [
+    report.totals,
+    report.today,
+    ...report.byUser,
+    ...report.byDay,
+    ...report.byUserDay,
+    ...report.byAction,
+  ])
+    expect(row.totalCostUsd).toBeCloseTo(0.000698, 8);
+  expect(report.estimation?.unknownCostCalls).toBe(1);
+  expect(
+    (await getOpenAiUsageReport(7, { featureName: "lexai", userId: 999 }))
+      .byUser
+  ).toHaveLength(0);
+});

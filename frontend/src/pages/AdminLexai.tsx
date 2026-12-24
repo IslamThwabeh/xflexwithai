@@ -1,6 +1,7 @@
 import AdminClientProfileSheet from "@/components/admin/AdminClientProfileSheet";
 import LexaiAnalysisMessage from '@/components/LexaiAnalysisMessage';
 import LexaiRequestAttempts from '@/components/admin/LexaiRequestAttempts';
+import { OPENAI_TOKEN_PRICES } from "@shared/openAiPricing";
 import DashboardLayout from "@/components/DashboardLayout";
 import {
   AlertDialog,
@@ -115,6 +116,8 @@ function pickLabel(
   const entry = map[key];
   return entry ? (isRtl ? entry.ar : entry.en) : key;
 }
+
+const lunaRates = OPENAI_TOKEN_PRICES["gpt-6-luna"];
 
 function formatUsd(value: number, locale: string) {
   const amount = new Intl.NumberFormat(locale, {
@@ -264,6 +267,8 @@ export default function AdminLexai() {
   const [statusDraft, setStatusDraft] = useState<(typeof LEXAI_SUPPORT_CASE_STATUSES)[number]>("open");
   const [priorityDraft, setPriorityDraft] = useState<(typeof LEXAI_SUPPORT_CASE_PRIORITIES)[number]>("normal");
   const [adminAssignee, setAdminAssignee] = useState("unassigned");
+  const [studentFilter, setStudentFilter] = useState<number>();
+  const [studentInput, setStudentInput] = useState("");
   const [usageDays, setUsageDays] = useState("7");
   const [usageScope, setUsageScope] = useState<'lexai'|'support_chat'|'all'>('lexai');
   const [statusNote, setStatusNote] = useState("");
@@ -315,11 +320,13 @@ export default function AdminLexai() {
 
   const {
     data: usageReport,
+    isError: usageError,
+    refetch: refreshUsage,
     isLoading: loadingUsageReport,
     isFetching: fetchingUsageReport,
   } = trpc.lexaiSupport.usageReport.useQuery(
-    { days: usageDays === 'month' ? 30 : Number(usageDays), period: usageDays === 'month' ? 'month' : 'rolling', scope: isAdmin ? usageScope : 'lexai' },
-    { refetchInterval: 60_000 },
+    { days: usageDays === 'month' ? 30 : Number(usageDays), period: usageDays === 'month' ? 'month' : 'rolling', scope: isAdmin ? usageScope : 'lexai', userId: usageScope === 'lexai' ? studentFilter : undefined },
+    { refetchOnWindowFocus: false, staleTime: 60_000 },
   );
 
   const {
@@ -507,7 +514,7 @@ export default function AdminLexai() {
     () => [...(usageReport?.byDay ?? [])].slice(-5).reverse(),
     [usageReport?.byDay],
   );
-  const usageByUserPreview = useMemo(() => (usageReport?.byUser ?? []).slice(0, 5), [usageReport?.byUser]);
+  const usageByUserPreview = usageReport?.byUser ?? [];
   const usageByUserDayPreview = useMemo(() => (usageReport?.byUserDay ?? []).slice(0, 5), [usageReport?.byUserDay]);
   const usageByActionPreview = useMemo(() => (usageReport?.byAction ?? []).slice(0, 5), [usageReport?.byAction]);
 
@@ -531,6 +538,7 @@ export default function AdminLexai() {
 
   const refreshWorkspace = () => {
     refetchCases();
+    void refreshUsage();
     if (selectedCaseId) refetchCase();
   };
 
@@ -625,16 +633,16 @@ export default function AdminLexai() {
             <div>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Bot className="h-5 w-5 text-emerald-500" />
-                {isRtl ? "استهلاك OpenAI" : "OpenAI Usage"}
+                {usageScope === "lexai" ? (isRtl ? "تكلفة LexAI لكل طالب" : "LexAI cost per student") : (isRtl ? "استهلاك OpenAI" : "OpenAI usage")}
               </CardTitle>
               <CardDescription>
                 {isRtl
-                  ? "تقدير تكلفة الرموز بالدولار، وليس فاتورة المزوّد. اليوم والتجميع اليومي بتوقيت UTC؛ الشهر الحالي حسب توقيت فلسطين."
-                  : "Estimated token cost in USD, not a provider invoice. Today and daily groups use UTC; the current month uses Palestine time."}
+                  ? "التكاليف تقديرية بالدولار. تُجمع الأيام بتوقيت UTC والشهر الحالي بتوقيت فلسطين."
+                  : "Estimated costs in USD. Daily totals use UTC and the current month uses Palestine time."}
               </CardDescription>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 self-start">
+            <div className="flex flex-wrap items-center gap-3 self-start min-w-0">
               {isAdmin && <Select value={usageScope} onValueChange={value=>setUsageScope(value as typeof usageScope)}>
                 <SelectTrigger className="w-[160px]" aria-label={isRtl ? 'نطاق الاستهلاك' : 'Usage scope'}><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -660,10 +668,53 @@ export default function AdminLexai() {
           </CardHeader>
 
           <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground" role="status">
+            {usageScope === "lexai" && (
+              <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
+                event.preventDefault();
+                const id = Number(studentInput.trim().replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632)));
+                if (!Number.isSafeInteger(id) || id < 1) return;
+                setStudentFilter(id);
+              }}>
+                <Input type="text" inputMode="numeric" pattern="[0-9٠-٩]+" required maxLength={15} className="w-full sm:w-48" value={studentInput}
+                  onChange={event=>setStudentInput(event.target.value)}
+                  aria-label={isRtl ? "رقم الطالب" : "Student ID"} placeholder={isRtl ? "رقم الطالب" : "Student ID"} />
+                <Button type="submit" size="sm" variant="outline">{isRtl ? "عرض التكلفة" : "Show cost"}</Button>
+                {studentFilter != null && <Button type="button" size="sm" variant="ghost" onClick={()=>{setStudentFilter(undefined);setStudentInput("");}}>
+                  {isRtl ? "كل الطلاب" : "All students"}
+                </Button>}
+                {studentFilter != null && <span className="text-sm font-semibold">{isRtl ? "التقرير للطالب" : "Report for student"} <bdi>#{studentFilter}</bdi></span>}
+              </form>
+            )}
+            {usageError ? <p role="alert">{isRtl ? "تعذّر تحميل التكلفة. استخدم زر التحديث." : "Could not load costs. Use Refresh."}</p> :
+              !usageReport ? <p role="status">{isRtl ? "لا تتوفر بيانات التكلفة حاليًا" : "Cost data currently unavailable"}</p> : <>
+            {usageScope === "lexai" && <p className="text-sm leading-6 text-slate-600">
               {isRtl
-                ? `التقديرات القديمة تُحسب بالأسعار المصححة دون تغيير السجل. ${usageReport?.estimation?.unknownCostCalls ?? 0} استدعاء ناجح غير مسعّر مستبعد من المجموع؛ ${usageReport?.estimation?.cacheUnknownCalls ?? 0} استدعاء دون تفاصيل التخزين المؤقت محسوب بسعر الإدخال الكامل.`
-                : `Legacy estimates use corrected prices without changing recorded history. ${usageReport?.estimation?.unknownCostCalls ?? 0} successful unpriced calls are excluded; ${usageReport?.estimation?.cacheUnknownCalls ?? 0} calls lack cache details and assume full input price.`}
+                ? "هذه تكلفة استخدام الأكاديمية وليست رسوم اشتراك الطالب. تُحسب من رموز كل طلب وتشمل أثر دقة الصورة والتخزين المؤقت. قد يُكلّف رد المزوّد حتى لو رفضه فحص التحليل ولم يُحتسب على الطالب."
+                : "Academy cost, separate from the student’s subscription. Each request uses its own token counts, including image detail and caching. A provider response can incur cost even if validation rejects it and the student’s usage stays unchanged."}
+            </p>}
+            {usageScope === "lexai" && (
+              <details className="rounded-lg bg-slate-50 p-3 text-sm">
+                <summary className="cursor-pointer font-medium">{isRtl ? "كيف تُحسب تكلفة الصور؟" : "How are image costs calculated?"}</summary>
+                <p className="mt-2 text-xs leading-5">
+                  {isRtl
+                    ? "تحتاج الصور عالية الدقة عادةً إلى رموز إدخال أكثر. لا يوجد سعر ثابت للصورة. تبقى الطلبات السابقة محسوبة بحسب نموذجها واستخدامها."
+                    : "High detail typically uses more input tokens. Image cost varies. Earlier calls retain their own model and usage."}
+                </p>
+                <p className="mt-2 text-xs font-semibold"><bdi>GPT-6 Luna</bdi> · {isRtl ? "دولار لكل مليون رمز، بالسعر القياسي للسياق القصير" : "USD per million tokens at standard short-context rates"}</p>
+                <dl className="mt-2 grid gap-2 grid-cols-2 md:grid-cols-4">
+                  {[
+                    [isRtl ? "إدخال" : "Input", lunaRates.input],
+                    [isRtl ? "إدخال مخزّن" : "Cached input", lunaRates.cached],
+                    [isRtl ? "كتابة مؤقتة" : "Cache write", lunaRates.input * 1.25],
+                    [isRtl ? "إخراج" : "Output", lunaRates.output],
+                  ].map(([label,rate]) => <div key={label}><dt className="text-xs">{label}</dt><dd className="font-medium"><bdi dir="ltr">{formatUsd(Number(rate),locale)}</bdi></dd></div>)}
+                </dl>
+              </details>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {isRtl
+                ? `استدعاءات ناجحة بلا سعر مستبعدة من المجموع ${usageReport.estimation?.unknownCostCalls ?? 0} · استدعاءات بلا تفاصيل تخزين مؤقت محسوبة بسعر الإدخال الكامل ${usageReport.estimation?.cacheUnknownCalls ?? 0}`
+                : `Unpriced successes excluded from totals ${usageReport.estimation?.unknownCostCalls ?? 0} · Full input rate assumed for ${usageReport.estimation?.cacheUnknownCalls ?? 0} calls without cache details`}
             </p>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
               <UsageMetricCard
@@ -696,7 +747,32 @@ export default function AdminLexai() {
               />
             </div>
 
-            <div className="grid gap-3 xl:grid-cols-4 md:grid-cols-2">
+            <section className="rounded-xl border p-3 space-y-2">
+              <h3 className="text-sm font-semibold">{usageScope === "lexai" && studentFilter != null
+                ? (isRtl ? "استهلاك الطالب في الفترة" : "Student usage in range")
+                : (isRtl ? "أعلى 20 مستخدمًا حسب التكلفة" : "Top 20 users by cost")}</h3>
+              {usageByUserPreview.length === 0 && <p className="text-sm text-muted-foreground">{isRtl ? "لا توجد طلبات في الفترة المحددة" : "No calls in this period"}</p>}
+              <div className="max-h-80 overflow-y-auto divide-y">
+                {usageByUserPreview.map(entry => (
+                  <div key={JSON.stringify([entry.userId,entry.customerId,entry.telegramUserId])} className="grid gap-2 py-3 text-sm sm:grid-cols-3 sm:items-center">
+                    <div className="min-w-0 break-words">
+                      <bdi className="font-medium">{getUsageActorLabel(entry,isRtl)}</bdi>
+                      {entry.userId != null && (entry.userName || entry.userEmail) && <bdi className="ms-1 text-xs text-slate-500">#{entry.userId}</bdi>}
+                      <p className="text-xs text-slate-600">{entry.totalCalls} {isRtl ? "طلب" : "calls"} · {entry.totalTokens.toLocaleString(locale)} {isRtl ? "رمز" : "tokens"}</p>
+                    </div>
+                    <div className="text-xs text-slate-600">{usageScope === "lexai" && entry.highImages != null &&
+                      <p>{isRtl ? "صور عالية الدقة" : "High detail"} {entry.highImages} · {isRtl ? "منخفضة" : "Low detail"} {entry.lowImages}</p>}
+                      {entry.pricedCalls != null && <p>{isRtl ? "طلبات مسعّرة" : "Priced calls"} {entry.pricedCalls} / {entry.totalCalls}</p>}
+                    </div>
+                    <div className="sm:text-end tabular-nums">
+                      <strong className="text-emerald-800"><bdi dir="ltr">{entry.pricedCalls === 0 ? "—" : formatUsd(entry.totalCostUsd,locale)}</bdi></strong>
+                      {entry.pricedCalls > 0 && <p className="text-xs text-muted-foreground">{isRtl ? "متوسط الطلب المسعّر" : "Per priced call"} <bdi dir="ltr">{formatUsd(entry.totalCostUsd / entry.pricedCalls,locale)}</bdi></p>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <div className="grid gap-3 xl:grid-cols-3 md:grid-cols-2">
               <UsagePanel
                 title={isRtl ? "حسب اليوم" : "By Day"}
                 description={isRtl ? "أحدث الأيام في النطاق المحدد" : "Latest days in the selected range"}
@@ -710,23 +786,6 @@ export default function AdminLexai() {
                     sublabel={isRtl
                       ? `${entry.totalCalls} استدعاء، ${entry.activeUsers} مستخدم`
                       : `${entry.totalCalls} calls, ${entry.activeUsers} users`}
-                  />
-                ))}
-              </UsagePanel>
-
-              <UsagePanel
-                title={isRtl ? "حسب المستخدم" : "By User"}
-                description={isRtl ? "أعلى المستهلكين في الفترة" : "Top consumers in the selected range"}
-                emptyLabel={isRtl ? "لا توجد بيانات مستخدمين بعد" : "No user usage yet"}
-              >
-                {usageByUserPreview.map((entry) => (
-                  <UsageRow
-                    key={entry.actorKey}
-                    label={getUsageActorLabel(entry, isRtl)}
-                    value={formatUsd(entry.totalCostUsd, locale)}
-                    sublabel={isRtl
-                      ? `${entry.totalCalls} استدعاء`
-                      : `${entry.totalCalls} calls`}
                   />
                 ))}
               </UsagePanel>
@@ -769,6 +828,7 @@ export default function AdminLexai() {
                 ))}
               </UsagePanel>
             </div>
+            </>}
           </CardContent>
         </Card>
 

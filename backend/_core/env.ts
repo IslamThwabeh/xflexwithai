@@ -30,7 +30,7 @@ export const ENV = {
     return getEnvVar("LEXAI_MODEL", "gpt-6-luna");
   },
   get lexaiImageDetail(): "low" | "high" {
-    return getEnvVar("LEXAI_IMAGE_DETAIL", "low") === "high" ? "high" : "low";
+    return getEnvVar("LEXAI_IMAGE_DETAIL", "high") === "low" ? "low" : "high";
   },
   // Owner confirmed five smallest broker quote points, not USD5 per ounce.
   get lexaiGoldUnit(): "broker_point" {

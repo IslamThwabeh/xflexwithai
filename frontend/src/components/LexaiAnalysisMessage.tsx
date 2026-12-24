@@ -80,12 +80,20 @@ export default function LexaiAnalysisMessage({
         {[result.instrument, result.timeframe].filter(Boolean).join(" · ")}
       </p>
       <p>{result.summary}</p>
-      {result.visiblePrice && (
-        <p>
-          {ar ? "السعر الظاهر في الصورة" : "Visible image quote"}:{" "}
-          <bdi>{result.visiblePrice}</bdi>
-        </p>
-      )}
+      {result.visiblePrice &&
+        result.outcome !== "needs_image" &&
+        result.inputKind === "candlestick_chart" && (
+          <p>
+            {ar ? "قراءة تقديرية للسعر" : "Estimated chart quote"}:{" "}
+            <bdi>{result.visiblePrice}</bdi>
+            <br />
+            <span className="text-sm text-slate-600">
+              {ar
+                ? "طابق السعر مع محور الصورة قبل استخدام التحليل. إذا اختلف، تجاهل المستويات وأرسل صورة أوضح."
+                : "Check the price against the chart axis. If it differs, disregard the levels and upload a clearer image."}
+            </span>
+          </p>
+        )}
       {(result.support.length > 0 || result.resistance.length > 0) && (
         <dl className="space-y-1 text-sm">
           {result.support.length > 0 && (

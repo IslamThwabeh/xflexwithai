@@ -114,7 +114,21 @@ export type LexaiResult = {
   risk: LexaiRisk | null;
   feedback: LexaiProviderResult["feedback"];
 };
-export class LexaiValidationError extends Error {}
+export type LexaiValidationDiagnostic =
+  | "schema_validation_failure"
+  | "missing_required_fields"
+  | "inconsistent_price_scale"
+  | "invalid_level_direction"
+  | "quote_precision_mismatch";
+
+export class LexaiValidationError extends Error {
+  constructor(
+    message: string,
+    public readonly diagnostic: LexaiValidationDiagnostic = "schema_validation_failure"
+  ) {
+    super(message);
+  }
+}
 
 /** Six decimal places fit safely in BigInt, including exact boundary comparisons. */
 const SCALE = 1_000_000n;
@@ -208,10 +222,14 @@ export function calculateLexaiRisk(
     high = decimalTicks(setup.entryHigh),
     stop = decimalTicks(setup.stop);
   if (low <= 0n || high < low || stop <= 0n)
-    throw new LexaiValidationError("Invalid entry range");
+    throw new LexaiValidationError(
+      "Invalid entry range",
+      "invalid_level_direction"
+    );
   if (setup.side === "buy" ? stop >= low : stop <= high)
     throw new LexaiValidationError(
-      "Stop is on the wrong side of the whole entry range"
+      "Stop is on the wrong side of the whole entry range",
+      "invalid_level_direction"
     );
   if (
     !setup.targets.length ||
@@ -221,7 +239,8 @@ export function calculateLexaiRisk(
     })
   )
     throw new LexaiValidationError(
-      "Target is on the wrong side of the whole entry range"
+      "Target is on the wrong side of the whole entry range",
+      "invalid_level_direction"
     );
   const rule = riskRule(instrument, policy);
   if (!rule) return null;
@@ -245,8 +264,22 @@ export function validateLexaiResult(
   }
 ): LexaiResult {
   const parsed = lexaiProviderSchema.safeParse(raw);
-  if (!parsed.success)
-    throw new LexaiValidationError("Incomplete analysis structure");
+  if (!parsed.success) {
+    // Only inspect presence at the failed path. Never persist Zod issues or values.
+    const missing = parsed.error.issues.some(issue => {
+      let value = raw;
+      for (const key of issue.path) {
+        if (!value || typeof value !== "object") return false;
+        if (!Object.hasOwn(value, key)) return true;
+        value = (value as Record<PropertyKey, unknown>)[key];
+      }
+      return false;
+    });
+    throw new LexaiValidationError(
+      "Incomplete analysis structure",
+      missing ? "missing_required_fields" : "schema_validation_failure"
+    );
+  }
   const v = parsed.data,
     instrument = canonicalLexaiInstrument(v.instrument);
   const result: LexaiResult = {
@@ -272,6 +305,7 @@ export function validateLexaiResult(
       ...result,
       outcome: "needs_image" as const,
       reason,
+      visiblePrice: null,
       setup: null,
       risk: null,
       support: [],
@@ -287,7 +321,12 @@ export function validateLexaiResult(
     v.decision === "education" &&
     v.feedback?.answer
   )
-    return { ...result, outcome: "education", reason: "education" };
+    return {
+      ...result,
+      visiblePrice: null,
+      outcome: "education",
+      reason: "education",
+    };
   if (v.inputKind !== "candlestick_chart") return imageIssue("wrong_screen");
   if (!v.readable || !instrument || !v.timeframe || v.decision === "unclear")
     return imageIssue("image_quality");
@@ -301,14 +340,24 @@ export function validateLexaiResult(
   if (
     v.visibleLow === null ||
     v.visibleHigh === null ||
-    v.visiblePrice === null
+    v.visiblePrice === null ||
+    v.quoteDecimals === null
   )
     return imageIssue("image_quality");
+  const decimals = v.visiblePrice.split(".")[1]?.length ?? 0;
+  if (v.quoteDecimals !== decimals)
+    throw new LexaiValidationError(
+      "Quote precision conflicts with displayed digits",
+      "quote_precision_mismatch"
+    );
   const low = decimalTicks(v.visibleLow),
     high = decimalTicks(v.visibleHigh),
     quote = decimalTicks(v.visiblePrice);
   if (low <= 0n || high <= low || quote < low || quote > high)
-    throw new LexaiValidationError("Inconsistent visible price scale");
+    throw new LexaiValidationError(
+      "Inconsistent visible price scale",
+      "inconsistent_price_scale"
+    );
   if (
     [...v.support, ...v.resistance].some(p => {
       const n = decimalTicks(p);
@@ -316,18 +365,26 @@ export function validateLexaiResult(
     })
   )
     throw new LexaiValidationError(
-      "A level claimed as visible is outside the chart scale"
+      "A level claimed as visible is outside the chart scale",
+      "inconsistent_price_scale"
     );
   if (v.decision === "education") {
     if (!v.feedback?.answer)
-      throw new LexaiValidationError("Missing educational answer");
+      throw new LexaiValidationError(
+        "Missing educational answer",
+        "missing_required_fields"
+      );
     return { ...result, outcome: "education", reason: "education" };
   }
   if (v.decision === "no_setup") {
     if (v.setup) throw new LexaiValidationError("Conflicting setup decision");
     return result;
   }
-  if (!v.setup) throw new LexaiValidationError("Missing candidate levels");
+  if (!v.setup)
+    throw new LexaiValidationError(
+      "Missing candidate levels",
+      "missing_required_fields"
+    );
   if (
     [v.setup.entryLow, v.setup.entryHigh, v.setup.stop].some(p => {
       const n = decimalTicks(p);
@@ -335,7 +392,8 @@ export function validateLexaiResult(
     })
   )
     throw new LexaiValidationError(
-      "Entry or stop is outside the visible price evidence"
+      "Entry or stop is outside the visible price evidence",
+      "inconsistent_price_scale"
     );
   let policy = context.policy;
   if (
@@ -345,9 +403,6 @@ export function validateLexaiResult(
   ) {
     // A broker point follows the displayed quote precision. Never infer it from
     // rounded support/entry prices or impose a global two-decimal assumption.
-    const decimals = v.visiblePrice.split(".")[1]?.length ?? 0;
-    if (v.quoteDecimals === null || v.quoteDecimals !== decimals)
-      return imageIssue("image_quality");
     policy = {
       ...policy,
       goldBrokerPointSize: decimals

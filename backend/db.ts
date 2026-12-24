@@ -23328,6 +23328,9 @@ export type OpenAiUsageReport = {
     totalCostUsd: number;
     totalCalls: number;
     totalTokens: number;
+    highImages: number;
+    lowImages: number;
+    pricedCalls: number;
     lastUsedAt: string | null;
   }>;
   byUserDay: Array<{
@@ -23380,6 +23383,7 @@ type RecordOpenAiUsageEventInput = {
 };
 
 type OpenAiUsageReportFilters = {
+  userId?: number;
   featureName?: string | null;
   period?: 'rolling' | 'month';
 };
@@ -23842,6 +23846,7 @@ export async function getOpenAiUsageReport(days = 7, filters: OpenAiUsageReportF
     const scopedConditions = featureName
       ? [...conditions, eq(openAiUsageEvents.featureName, featureName)]
       : conditions;
+    if (filters.userId != null) scopedConditions.push(eq(openAiUsageEvents.userId, filters.userId));
     return and(...scopedConditions) as SQL;
   };
 
@@ -23904,6 +23909,9 @@ export async function getOpenAiUsageReport(days = 7, filters: OpenAiUsageReportF
         totalCostUsd: totalCostExpr,
         totalCalls: totalCallsExpr,
         totalTokens: totalTokensExpr,
+        highImages: sql<number>`COUNT(CASE WHEN ${openAiUsageEvents.imageDetail}='high' THEN 1 END)`,
+        lowImages: sql<number>`COUNT(CASE WHEN ${openAiUsageEvents.imageDetail}='low' THEN 1 END)`,
+        pricedCalls: sql<number>`COUNT(${eventCostExpr})`,
         lastUsedAt: sql<string | null>`MAX(${openAiUsageEvents.createdAt})`,
       }).from(openAiUsageEvents)
         .leftJoin(users, eq(openAiUsageEvents.userId, users.id))
@@ -24009,6 +24017,9 @@ export async function getOpenAiUsageReport(days = 7, filters: OpenAiUsageReportF
         totalCostUsd: Number(row.totalCostUsd ?? 0),
         totalCalls: Number(row.totalCalls ?? 0),
         totalTokens: Number(row.totalTokens ?? 0),
+        highImages: Number(row.highImages ?? 0),
+        lowImages: Number(row.lowImages ?? 0),
+        pricedCalls: Number(row.pricedCalls ?? 0),
         lastUsedAt: row.lastUsedAt ?? null,
       })),
       byUserDay: byUserDayRows.map((row) => ({

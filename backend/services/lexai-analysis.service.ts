@@ -120,7 +120,16 @@ export async function runLexaiAnalysis(
       imageUrl: inlineImage,
       userAnalysis: input.userAnalysis,
       parentInstrument: parentResult?.instrument ?? undefined,
-      previousAnalysis: parentResult ? JSON.stringify(parentResult) : undefined,
+      // Keep the comparison categorical. Even free text can repeat M15 prices.
+      previousAnalysis: parentResult
+        ? JSON.stringify({
+            instrument: parentResult.instrument,
+            timeframe: parentResult.timeframe,
+            outcome: parentResult.outcome,
+            reason: parentResult.reason,
+            side: parentResult.setup?.side ?? null,
+          })
+        : undefined,
       usage: {
         userId: deps.userId,
         endpoint: `lexai.${flow === "m15" ? "analyzeM15" : flow === "h4" ? "analyzeH4" : flow === "single" ? "analyzeSingle" : flow === "feedback" ? "analyzeFeedback" : "analyzeFeedbackWithImage"}`,
@@ -156,7 +165,13 @@ export async function runLexaiAnalysis(
             : "unknown";
     // If finalization committed but its network response was lost, this CAS
     // cannot overwrite completed. The client can recover the stored result.
-    await failLexaiRequest(deps.database, row, code, uncertain).catch(() => {});
+    const diagnostic =
+      error instanceof LexaiAnalysisError && error.diagnostic
+        ? `invalid_output:${error.diagnostic}`
+        : code;
+    await failLexaiRequest(deps.database, row, diagnostic, uncertain).catch(
+      () => {}
+    );
     if (error instanceof LexaiRequestError) throw error;
     throw new LexaiRequestError(uncertain ? "unknown" : "failed", code);
   }
